@@ -5,6 +5,7 @@ import { COLS, MIN_SIZE, type Block } from '../../shared/types.ts'
 import { SPECS, type Control } from './blocks/index.tsx'
 import { FormCtx, useData, useWs } from './api.ts'
 import { t } from './i18n.ts'
+import { FolderSelect } from './blocks/docs.tsx'
 import { PersonSelect } from './blocks/team.tsx'
 import { readLinks, type QuickLink } from './blocks/widgets.tsx'
 import { Button, ColorField, Fold, FontField, IconButton, IconPicker, ImageField, Long, MaybeColor, Segments, Select, Slider, Text, Toggle, zones } from './ui.tsx'
@@ -69,6 +70,7 @@ function Knob({ c, block, set }: { c: Control; block: Block; set: (v: unknown) =
     case 'choice': return <Segments label={label} value={String(v ?? c.options[0][0])} onChange={(x) => set(c.number ? +x : x)} options={c.options.map(([k, l]) => [k, t(l)])} />
     case 'form': return <FormSelect label={label} value={v ?? ''} set={set} />
     case 'zone': return <Select label={label} value={v ?? ''} onChange={set} options={[['', t('The one of the company')], ...zones()]} />
+    case 'folder': return <FolderSelect label={label} none={t('All of them')} kind={block.props.kind ?? 'doc'} value={v ?? ''} onChange={set} />
     case 'person': return <PersonSelect label={label} value={v ? String(v) : ''} onChange={(x) => set(x ? +x : '')} />
     case 'when': return <Text label={label} type="datetime-local" value={v ? new Date(Number(v) - new Date(Number(v)).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''} onChange={(x) => set(x ? +new Date(x) : '')} />
     case 'links': return <LinksEditor label={label} value={v} set={set} />

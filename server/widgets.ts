@@ -3,6 +3,7 @@ import type { Hono } from 'hono'
 import type { Block, Page, Person, Workspace } from '../shared/types.ts'
 import { fits } from './access.ts'
 import { all, get, run } from './db.ts'
+import { signatures } from './docs.ts'
 import { fail, int, oneOf, str } from './input.ts'
 import { localDay, localMidnight, period } from './time.ts'
 import { allowed, can, chosen, need, staff, type Ctx, type Env } from './workspace.ts'
@@ -93,8 +94,7 @@ export function widgetRoutes(ws: Hono<Env>, tools: {
   })
   ws.get('/widget/signatures', (c) => {
     need(c, 'docs.signatures')
-    const w = c.get('w'), team = staff(w.id).filter((p) => p.can('docs.view'))
-    return c.json(all("SELECT id, title, roles, version FROM docs WHERE wid=? AND kind='policy' ORDER BY title", w.id).map((d) => { const due = team.filter((p) => fits(p.tokens, JSON.parse(d.roles))), done = new Set(all('SELECT user_id FROM signatures WHERE doc_id=? AND version=?', d.id, d.version).map((s) => s.user_id)); return { id: d.id, title: d.title, total: due.length, done: due.filter((p) => done.has(p.id)).length } }))
+    return c.json(signatures(c))
   })
 
   // ---------- Polls ----------

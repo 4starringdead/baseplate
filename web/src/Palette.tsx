@@ -10,7 +10,7 @@ import { Avatar } from './ui.tsx'
 import type { FormRow } from './blocks/forms.tsx'
 
 type Hit = { id: string; group: string; title: string; sub?: string; icon: ReactNode; go: () => void }
-type Found = { people: (Person & { role: string })[]; docs: { id: string; kind: string; title: string }[]; posts: { id: string; text: string; who: string }[] }
+type Found = { people: (Person & { role: string })[]; docs: { id: string; kind: string; title: string; url: string }[]; posts: { id: string; text: string; who: string }[] }
 const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 export function CommandPalette({ onClose, onPerson, onDoc }: { onClose: () => void; onPerson: (id: number) => void; onDoc: (id: string) => void }) {
@@ -41,7 +41,7 @@ export function CommandPalette({ onClose, onPerson, onDoc }: { onClose: () => vo
   const words = plain(q).split(/\s+/).filter(Boolean)
   const hits: Hit[] = [...fixed.filter((h) => words.every((w) => plain(h.title).includes(w))),
     ...found.people.map((p) => ({ id: 'u' + p.id, group: t('People'), title: p.displayName, sub: `@${p.username}, ${p.role}`, icon: <Avatar p={p} size={26} />, go: () => onPerson(p.id) })),
-    ...found.docs.map((d) => ({ id: d.id, group: t('Docs and policies'), title: d.title, icon: <FileText size={18} />, go: () => onDoc(d.id) })),
+    ...found.docs.map((d) => ({ id: d.id, group: t('Docs and policies'), title: d.title, icon: <FileText size={18} />, go: () => (d.url && d.kind === 'doc' ? window.open(d.url, '_blank', 'noopener') : onDoc(d.id)) })),
     ...found.posts.map((p) => ({ id: p.id, group: t('Wall'), title: p.text, sub: p.who, icon: <MessageSquareText size={18} />, go: go(`${base}/${(ws.pages.find((x) => x.template === 'wall') ?? ws.pages[0]).slug}`) }))].slice(0, 40)
   useEffect(() => setAt(0), [q])
   useEffect(() => { list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }) }, [at])

@@ -13,6 +13,7 @@ import { auth, currentUser, limit, needsOwner, profileKey, savePerson } from './
 import { blocks, color, date, fail, fields, icon, ids, int, list, nav, oneOf, pageLook, record, safeUrl, signIn, str, theme, words } from './input.ts'
 import { bossOf, peopleRoutes } from './people.ts'
 import { canPropose, canSanction, disciplineRoutes } from './discipline.ts'
+import { docRoutes, searchDocs } from './docs.ts'
 import { miniExtra, miniRoutes, miniText } from './mini.ts'
 import { anyone, card, keepOutsider, outsideRoutes } from './outside.ts'
 import { trackerIngest, trackerRoutes } from './tracker.ts'
@@ -659,46 +660,7 @@ ws.post('/staff/:id/rank', async (c) => {
 disciplineRoutes(ws, { canRank, setRank })
 outsideRoutes(ws, { canPropose, limit })
 
-// ---------- Docs and policies ----------
-const readDoc = (r: any) => ({ id: r.id, kind: r.kind, title: r.title, roles: JSON.parse(r.roles) as string[], version: r.version, at: r.at, author: person(r) })
-const DOC = 'SELECT d.*, u.username, u.display_name, u.avatar FROM docs d JOIN users u ON u.id=d.user_id WHERE wid=? '
-const seesDoc = (c: Ctx, roles: string[]) => can(c, 'docs.manage') || allowed(c, roles)
-ws.get('/docs', (c) => {
-  need(c, 'docs.view')
-  const signed = new Map(all('SELECT doc_id, version FROM signatures WHERE user_id=?', c.get('me').id).map((r) => [r.doc_id, r.version]))
-  return c.json(all(DOC + 'AND kind=? ORDER BY title', c.get('w').id, oneOf(c.req.query('kind'), ['doc', 'policy'], 'Kind')).map(readDoc).filter((d) => seesDoc(c, d.roles)).map((d) => ({ ...d, signed: signed.get(d.id) === d.version })))
-})
-ws.get('/docs/:id', (c) => {
-  need(c, 'docs.view')
-  const r = get(DOC + 'AND d.id=?', c.get('w').id, c.req.param('id'))
-  if (!r || !seesDoc(c, JSON.parse(r.roles))) return fail('That document does not exist.', 404)
-  const d = readDoc(r), sig = all('SELECT s.*, u.username, u.display_name, u.avatar FROM signatures s JOIN users u ON u.id=s.user_id WHERE doc_id=? AND version=?', d.id, d.version)
-  const due = d.kind === 'policy' && can(c, 'docs.signatures') ? staff(c.get('w').id).filter((p) => fits(p.tokens, d.roles)) : null
-  return c.json({ ...d, body: r.body, signed: sig.some((s) => s.user_id === c.get('me').id),
-    signatures: due && { done: sig.map((s) => ({ person: person(s), at: s.at })), missing: due.filter((p) => !sig.some((s) => s.user_id === p.id)).map(({ id, username, displayName, avatar }) => ({ id, username, displayName, avatar })) } })
-})
-const docInput = (v: any) => [oneOf(v.kind, ['doc', 'policy'], 'Kind'), str(v.title, 'Title', 120), str(v.body, 'Text', 100_000), JSON.stringify(ids(v.roles))] as const
-/** Everyone who has to sign a policy hears about it. */
-const toSign = (c: Ctx, id: string, d: ReturnType<typeof docInput>) => { if (d[0] === 'policy') tell(c.get('w').id, staff(c.get('w').id).filter((p) => p.can('docs.view') && fits(p.tokens, JSON.parse(d[3]))).map((p) => p.id), 'policy', { title: d[1] }, 'doc:' + id, c.get('me').id) }
-ws.post('/docs', async (c) => { need(c, 'docs.manage'); const d = docInput(await c.req.json()), id = newId(); run('INSERT INTO docs(kind,title,body,roles,id,wid,user_id,at) VALUES(?,?,?,?,?,?,?,?)', ...d, id, c.get('w').id, c.get('me').id, Date.now()); audit(c, 'Wrote a document', d[1]); toSign(c, id, d); return c.json({ id }) })
-ws.put('/docs/:id', async (c) => {
-  need(c, 'docs.manage')
-  const d = docInput(await c.req.json()), old = get('SELECT body FROM docs WHERE id=? AND wid=?', c.req.param('id'), c.get('w').id)
-  // A new text needs new signatures.
-  run('UPDATE docs SET version=version+(body<>?), kind=?,title=?,body=?,roles=?,user_id=?,at=? WHERE id=? AND wid=?', d[2], ...d, c.get('me').id, Date.now(), c.req.param('id'), c.get('w').id)
-  if (old && old.body !== d[2]) toSign(c, c.req.param('id'), d)
-  audit(c, 'Edited a document', d[1])
-  return c.json({ id: c.req.param('id') })
-})
-ws.delete('/docs/:id', (c) => { need(c, 'docs.manage'); run('DELETE FROM docs WHERE id=? AND wid=?', c.req.param('id'), c.get('w').id); audit(c, 'Deleted a document'); return c.json({ ok: true }) })
-ws.post('/docs/:id/sign', async (c) => {
-  need(c, 'docs.view')
-  const d = get("SELECT version, roles FROM docs WHERE id=? AND wid=? AND kind='policy'", c.req.param('id'), c.get('w').id)
-  if (!d || !seesDoc(c, JSON.parse(d.roles))) return fail('That document does not exist.', 404)
-  if ((await c.req.json()).version !== d.version) fail('The text changed while you were reading. Open it again.', 409)
-  run('INSERT INTO signatures VALUES(?,?,?,?) ON CONFLICT DO UPDATE SET version=excluded.version, at=excluded.at', c.req.param('id'), c.get('me').id, d.version, Date.now())
-  return c.json({ ok: true })
-})
+docRoutes(ws)
 
 // ---------- Custom lists ----------
 const collection = (c: Ctx, id: string) => {
@@ -780,7 +742,7 @@ ws.get('/search', (c) => {
   if (q.length < 2) return c.json({ people: [], docs: [], posts: [], sessions: [] })
   return c.json({
     people: can(c, 'staff.view') ? staff(w.id).filter((p) => (p.username + ' ' + p.displayName).toLowerCase().includes(q)).slice(0, 6).map(({ id, username, displayName, avatar, role }) => ({ id, username, displayName, avatar, role })) : [],
-    docs: can(c, 'docs.view') ? all("SELECT id, kind, title, roles FROM docs WHERE wid=? AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\') ORDER BY title LIKE ? ESCAPE '\\' DESC, title LIMIT 20", w.id, like, like, like).filter((d) => seesDoc(c, JSON.parse(d.roles))).slice(0, 5).map((d) => ({ id: d.id, kind: d.kind, title: d.title })) : [],
+    docs: searchDocs(c, like),
     posts: can(c, 'wall.view') ? all("SELECT p.id, p.body, p.at, u.display_name FROM posts p JOIN users u ON u.id=p.user_id WHERE wid=? AND body LIKE ? ESCAPE '\\' ORDER BY at DESC LIMIT 4", w.id, like).map((p) => ({ id: p.id, text: p.body.slice(0, 140), who: p.display_name, at: p.at })) : [],
   })
 })

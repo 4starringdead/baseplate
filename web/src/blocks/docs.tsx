@@ -1,0 +1,92 @@
+import { useState } from 'react'
+import { ArrowUpRight, ChevronRight, FilePlus2, FileText, Folder, FolderPlus, Pencil, PenLine } from 'lucide-react'
+import type { Person } from '../../../shared/types.ts'
+import { refreshAll, useData, useWs } from '../api.ts'
+import { ago, t } from '../i18n.ts'
+import { samples } from '../sample.ts'
+import { ask, Button, ColorField, Dialog, Empty, IconButton, Long, RolePicker, Segments, Select, Text, toast } from '../ui.tsx'
+import { Load, Panel, Who, type BlockProps } from './kit.tsx'
+import { Md } from './team.tsx'
+
+type Doc = { id: string; kind: string; title: string; url: string; folderId: string; roles: string[]; version: number; at: number; author: Person; signed: boolean }
+type FullDoc = Doc & { body: string; signatures: { done: { person: Person; at: number }[]; missing: Person[] } | null }
+type DocFolder = { id: string; kind: string; name: string; color: string; roles: string[]; parentId: string }
+
+const site = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return url } }
+/** From the top folder to this one. */
+const trail = (list: DocFolder[], id: string) => { const out: DocFolder[] = []; for (let f = list.find((x) => x.id === id); f && !out.includes(f); f = list.find((x) => x.id === f!.parentId)) out.unshift(f); return out }
+const paths = (list: DocFolder[]) => list.map((f): [string, string] => [f.id, trail(list, f.id).map((x) => x.name).join(' / ')]).sort((a, b) => a[1].localeCompare(b[1]))
+const useFolders = (kind: string) => { const { can } = useWs(); return useData<DocFolder[]>(can('docs.view') ? `/doc-folders?kind=${kind}` : null, samples.folders(kind)) }
+
+export function FolderSelect({ label, none, kind, value, onChange }: { label: string; none: string; kind: string; value: string; onChange: (v: string) => void }) {
+  const list = useFolders(kind).data ?? []
+  return <Select label={label} value={list.some((f) => f.id === value) ? value : ''} onChange={onChange} options={[['', none], ...paths(list)]} />
+}
+
+export function DocsBlock({ block }: BlockProps) {
+  const { ws, can } = useWs(), kind: string = block.props.kind ?? 'doc', policy = kind === 'policy', root: string = block.props.folder ?? ''
+  const data = useData<Doc[]>(can('docs.view') ? `/docs?kind=${kind}` : null, samples.docs(kind)), dirs = useFolders(kind)
+  const [at, setAt] = useState(root), [q, setQ] = useState(''), [open, setOpen] = useState(''), [write, setWrite] = useState(''), [folder, setFolder] = useState<DocFolder | 'new' | null>(null)
+  const name = policy ? t('Policies') : t('Docs'), mayEdit = can('docs.manage') && !ws.me.viewing
+  if (!can('docs.view')) return <Panel block={block} title={t('Docs')}><Empty>{t("Your rank can't read documents.")}</Empty></Panel>
+  const list = dirs.data ?? [], way = trail(list, at), here = way.at(-1)?.id ?? '', from = way.findIndex((f) => f.id === root), shown = way.slice(from + 1)
+  const under = (id: string): number => (data.data ?? []).filter((d) => d.folderId === id).length + list.filter((f) => f.parentId === id).reduce((n, f) => n + under(f.id), 0)
+  // The folder this block shows may be one this person can't open.
+  if (root && dirs.data && !list.some((f) => f.id === root)) return <Panel block={block} title={name}><Empty>{t('Nothing here yet.')}</Empty></Panel>
+  const inside = (d: Doc) => trail(list, d.folderId).some((f) => f.id === here)
+  const row = (d: Doc) => { const text = d.url ? site(d.url) : t('{who}, {when}', { who: d.author.displayName, when: ago(d.at) })
+    // A plain doc with a link goes straight there. A policy opens first, because it has to be signed.
+    const body = <><span className="doc-icon">{d.url ? <ArrowUpRight size={19} /> : <FileText size={19} />}</span><span><b>{d.title}</b><small>{q && d.folderId ? `${trail(list, d.folderId).map((f) => f.name).join(' / ')}, ${text}` : text}</small></span></>
+    return <li key={d.id}>{d.url && !policy ? <a href={d.url} target="_blank" rel="noopener noreferrer">{body}</a> : <button type="button" onClick={() => setOpen(d.id)}>{body}</button>}
+      {policy && <span className={d.signed ? 'tag approved' : 'tag pending'}>{d.signed ? t('Signed') : t('To sign')}</span>}{mayEdit && d.url && !policy && <IconButton label={t('Edit “{name}”', { name: d.title })} onClick={() => setOpen(d.id)}><Pencil size={16} /></IconButton>}</li> }
+  return <Panel block={block} title={name} action={mayEdit && <><Button small kind="quiet" onClick={() => setFolder('new')}><FolderPlus size={16} />{t('New folder')}</Button><Button small kind="quiet" onClick={() => setWrite('new')}><FilePlus2 size={16} />{policy ? t('New policy') : t('New doc')}</Button></>}>
+    <Load from={data}>{(d) => { const s = q.trim().toLowerCase(), docs = s ? d.filter((x) => (!root || inside(x)) && x.title.toLowerCase().includes(s)) : d.filter((x) => (list.some((f) => f.id === x.folderId) ? x.folderId : '') === here), sub = s ? [] : list.filter((f) => f.parentId === here)
+      return <>{d.length > 8 && <input type="search" className="doc-search" aria-label={t('Search')} placeholder={t('Search')} value={q} onChange={(e) => setQ(e.target.value)} />}
+        {!s && shown.length > 0 && <div className="crumb-row"><nav className="doc-way" aria-label={t('Folder')}><button type="button" onClick={() => setAt(root)}>{way[from]?.name ?? name}</button>{shown.map((f, i) => <span key={f.id}><ChevronRight size={15} aria-hidden />{i === shown.length - 1 ? <b aria-current="true">{f.name}</b> : <button type="button" onClick={() => setAt(f.id)}>{f.name}</button>}</span>)}</nav>{mayEdit && <IconButton label={t('Edit “{name}”', { name: shown.at(-1)!.name })} onClick={() => setFolder(shown.at(-1)!)}><Pencil size={16} /></IconButton>}</div>}
+        {sub.length + docs.length > 0 ? <ul className="docs doc-list">{sub.map((f) => { const n = under(f.id); return <li key={f.id}><button type="button" onClick={() => setAt(f.id)}><span className="doc-icon" style={{ color: f.color }}><Folder size={21} fill="currentColor" fillOpacity={.22} /></span><span><b>{f.name}</b><small>{n === 1 ? t('1 document') : t('{n} documents', { n })}</small></span><ChevronRight size={17} aria-hidden className="muted" /></button></li> })}{docs.map(row)}</ul>
+          : <Empty>{s ? t('Nothing with that name.') : here ? t('This folder is empty.') : mayEdit ? t('Nothing here yet. Write the first one.') : t('Nothing here yet.')}</Empty>}</> }}</Load>
+    {open && <DocDialog id={open} onClose={() => setOpen('')} />}{write && <DocForm kind={kind} folder={here} onClose={() => setWrite('')} />}
+    {folder && <FolderForm kind={kind} parent={here} start={folder === 'new' ? undefined : folder} list={list} onClose={(gone) => { if (gone) setAt(way.at(-2)?.id ?? root); setFolder(null) }} />}
+  </Panel>
+}
+
+function FolderForm({ kind, parent, start, list, onClose }: { kind: string; parent: string; start?: DocFolder; list: DocFolder[]; onClose: (gone?: boolean) => void }) {
+  const { ws, send } = useWs(), [v, set] = useState({ kind, name: start?.name ?? '', color: start?.color ?? '#0D69AC', roles: start?.roles ?? [], parentId: start?.parentId ?? parent })
+  const others = start ? list.filter((f) => !trail(list, f.id).some((x) => x.id === start.id)) : list
+  return <Dialog title={start ? t('Edit folder') : t('New folder')} onClose={() => onClose()}>
+    <Text label={t('Name')} value={v.name} maxLength={60} onChange={(name) => set({ ...v, name })} />
+    <ColorField label={t('Color')} value={v.color} onChange={(color) => set({ ...v, color })} />
+    {others.length > 0 && <Select label={t('Inside')} value={v.parentId} onChange={(parentId) => set({ ...v, parentId })} options={[['', t('No folder')], ...paths(list).filter(([id]) => others.some((f) => f.id === id))]} />}
+    <RolePicker label={t('Who can open it')} hint={t('It also applies to everything inside.')} roles={ws.roles} value={v.roles} onChange={(roles) => set({ ...v, roles })} />
+    <div className="row between">{start ? <Button kind="danger" onClick={async () => { if (!(await ask(t('Delete this folder?')))) return; await send(`/doc-folders/${start.id}`, 'DELETE'); refreshAll(); onClose(true) }}>{t('Delete')}</Button> : <span />}
+      <Button kind="main" disabled={!v.name.trim()} onClick={async () => { await send(start ? `/doc-folders/${start.id}` : '/doc-folders', start ? 'PUT' : 'POST', v); refreshAll(); toast(t('Saved')); onClose() }}>{t('Save')}</Button></div>
+  </Dialog>
+}
+
+export function DocDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const { can, send } = useWs(), data = useData<FullDoc>(`/docs/${id}`), [edit, set] = useState(false)
+  if (edit && data.data) return <DocForm kind={data.data.kind} start={data.data} onClose={onClose} />
+  return <Dialog wide title={data.data?.title ?? ''} onClose={onClose}><Load from={data}>{(d) => <>
+    {d.body && <Md>{d.body}</Md>}
+    {d.url && <div><a className="btn main" href={d.url} target="_blank" rel="noopener noreferrer"><ArrowUpRight size={17} />{t('Open in {site}', { site: site(d.url) })}</a></div>}
+    {d.kind === 'policy' && <div className="sign">{d.signed ? <p>{t('You signed this policy.')}</p> : <Button kind={d.url ? 'soft' : 'main'} onClick={async () => { await send(`/docs/${id}/sign`, 'POST', { version: d.version }); refreshAll(); toast(t('Signed')) }}><PenLine size={16} />{t('I have read it and I agree')}</Button>}</div>}
+    {d.signatures && <section><h3>{t('Signatures')}</h3><p>{t('{a} signed, {b} missing', { a: d.signatures.done.length, b: d.signatures.missing.length })}</p><div className="faces">{d.signatures.missing.map((p) => <Who key={p.id} p={p} size={28} sub={t('Missing')} />)}</div></section>}
+    {can('docs.manage') && <div className="row between"><Button kind="danger" onClick={async () => { if (!(await ask(t('Delete this document? This cannot be undone.')))) return; await send(`/docs/${id}`, 'DELETE'); refreshAll(); onClose() }}>{t('Delete')}</Button><Button onClick={() => set(true)}><Pencil size={16} />{t('Edit')}</Button></div>}
+  </>}</Load></Dialog>
+}
+
+function DocForm({ kind, start, folder = '', onClose }: { kind: string; start?: FullDoc; folder?: string; onClose: () => void }) {
+  const { ws, send } = useWs(), policy = kind === 'policy', [look, setLook] = useState(false), [link, setLink] = useState(!!start?.url)
+  const [v, set] = useState({ kind, title: start?.title ?? '', body: start?.body ?? '', url: start?.url ?? '', roles: start?.roles ?? [], folderId: start?.folderId ?? folder })
+  return <Dialog wide title={start ? t('Edit') : policy ? t('New policy') : t('New doc')} onClose={onClose}>
+    <Segments label={t('What is it?')} value={link ? 'link' : 'text'} onChange={(x) => { setLink(x === 'link'); setLook(false) }} options={[['text', t('A text written here')], ['link', t('A link to another page')]]} />
+    <Text label={t('Title')} value={v.title} onChange={(title) => set({ ...v, title })} />
+    {link ? <><Text label={t('Link')} type="url" hint={policy ? t('People open it from here and then sign.') : t('Opening the document takes people straight there.')} placeholder="https://docs.google.com/…" value={v.url} onChange={(url) => set({ ...v, url })} />
+      {policy && <Long label={`${t('Description')} (${t('optional')})`} rows={3} value={v.body} onChange={(body) => set({ ...v, body })} />}</>
+      : look ? <div className="preview"><Md>{v.body}</Md></div> : <Long label={t('Text')} hint={t('You can use Markdown: # titles, **bold**, - lists and [links](https://…).')} rows={14} value={v.body} onChange={(body) => set({ ...v, body })} />}
+    <FolderSelect label={t('Folder')} none={t('No folder')} kind={kind} value={v.folderId} onChange={(folderId) => set({ ...v, folderId })} />
+    <RolePicker label={t('Who can read it')} roles={ws.roles} value={v.roles} onChange={(roles) => set({ ...v, roles })} />
+    {start && policy && <p className="muted">{link ? t('If you change the link or the description, everyone has to sign again.') : t('If you change the text, everyone has to sign again.')}</p>}
+    <div className="row between">{link ? <span /> : <Button kind="quiet" onClick={() => setLook(!look)}>{look ? t('Keep writing') : t('Preview')}</Button>}<Button kind="main" disabled={!v.title.trim() || !(link ? v.url : v.body).trim()} onClick={async () => { await send(start ? `/docs/${start.id}` : '/docs', start ? 'PUT' : 'POST', { ...v, url: link ? v.url : '', body: link && !policy ? '' : v.body }); refreshAll(); toast(t('Saved')); onClose() }}>{t('Save')}</Button></div>
+  </Dialog>
+}

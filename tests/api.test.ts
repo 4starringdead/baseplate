@@ -154,6 +154,26 @@ test('the rank everyone has is never given or taken away', async () => {
   assert.deepEqual(calls.filter((x) => /Role$/.test(x.url)).map((x) => x.url.split(':').pop()), ['unassignRole'])
 })
 
+test('documents live in folders and can lead to another page', async () => {
+  const folder = (b: Browser, v: object) => b.req('POST', w + '/doc-folders', { kind: 'doc', color: '#0D69AC', roles: [], parentId: '', ...v }), doc = (v: object) => mia.req('POST', w + '/docs', { kind: 'doc', title: 'X', body: 'x', roles: [], ...v })
+  assert.equal((await folder(leo, { name: 'No' })).status, 403)
+  const hr = (await folder(mia, { name: 'HR', roles: ['3'] })).data.id, inner = (await folder(mia, { name: 'Forms', parentId: hr })).data.id
+  await doc({ title: 'Inside', folderId: inner })
+  assert.equal((await doc({ title: 'Guide', body: '', url: 'docs.google.com/document/d/1' })).status, 200, 'the https:// is added')
+  for (const url of ['javascript:alert(1)', 'data:text/html,x', '//evil', 'nothing']) assert.equal((await doc({ url })).status, 400, url)
+  assert.equal((await doc({ body: '' })).status, 400, 'a text or a link')
+  const seen = async (b: Browser) => (await b.req('GET', w + '/docs?kind=doc')).data.map((d: { title: string }) => d.title)
+  assert.deepEqual(await seen(mia), ['Guide', 'Inside'])
+  assert.deepEqual(await seen(leo), ['Guide'], 'a closed folder closes everything inside')
+  assert.deepEqual((await leo.req('GET', w + '/doc-folders?kind=doc')).data, [])
+  const all = (await mia.req('GET', w + '/docs?kind=doc')).data, one = all[1]; assert.equal(all[0].url, 'https://docs.google.com/document/d/1')
+  assert.equal((await leo.req('GET', w + '/docs/' + one.id)).status, 404)
+  assert.equal((await mia.req('PUT', w + '/doc-folders/' + hr, { kind: 'doc', name: 'HR', color: '#0D69AC', roles: [], parentId: inner })).status, 400, 'not inside itself')
+  assert.equal((await mia.req('DELETE', w + '/doc-folders/' + inner)).status, 409, 'not while there is something inside')
+  for (const d of all) await mia.req('DELETE', w + '/docs/' + d.id)
+  assert.equal((await mia.req('DELETE', w + '/doc-folders/' + inner)).status, 200); await mia.req('DELETE', w + '/doc-folders/' + hr)
+})
+
 test('only ranks with access get in', async () => {
   assert.equal((await new Browser().req('GET', w)).status, 401)
   assert.equal((await guest.req('GET', w)).status, 403)

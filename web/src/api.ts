@@ -82,7 +82,7 @@ const listeners = new Set<Listener>()
 const LINKS: Record<string, string[]> = {
   activity: ['tracker', 'widget', 'activity', 'quotas', 'leaderboard', 'stat', 'staff'], sessions: ['widget', 'sessions', 'quotas', 'stat', 'staff'], quotas: ['widget', 'quotas', 'staff'], notices: ['widget', 'notices', 'quotas', 'stat', 'staff'], proposals: ['proposals', 'staff', 'people', 'widget'], sanctions: ['sanctions', 'staff', 'widget'], staff: ['proposals', 'sanctions', 'widget', 'staff', 'people', 'leaderboard', 'stat'], log: ['widget', 'staff'],
   roles: ['widget', 'staff', 'people', 'stat', 'forms'], teams: ['widget', 'staff', 'people', 'permissions', 'forms'], access: ['widget', 'staff', 'people', 'permissions'], 'profile-fields': ['widget', 'staff'], sync: ['widget', 'staff', 'people', 'stat'],
-  docs: ['docs', 'widget'], forms: ['forms', 'widget'], submissions: ['submissions', 'forms', 'widget'], answers: ['answers', 'forms', 'widget'],
+  docs: ['docs', 'widget'], 'doc-folders': ['docs', 'doc-folders', 'widget'], forms: ['forms', 'widget'], submissions: ['submissions', 'forms', 'widget'], answers: ['answers', 'forms', 'widget'],
 }
 /** What the whole company depends on: menu, look, ranks... */
 export const STRUCTURE = ['', 'workspace', 'pages', 'nav', 'roles', 'teams', 'access', 'session-types', 'collections', 'media', 'design', 'profile-fields', 'storage', 'dialogs', 'discipline', '*']

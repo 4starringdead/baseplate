@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowBigUp, FilePlus2, Pencil, PenLine, Plus, TrendingUp } from 'lucide-react'
+import { ArrowBigUp, Pencil, Plus, TrendingUp } from 'lucide-react'
 import type { Collection, CollectionField, Person } from '../../../shared/types.ts'
 import { refreshAll, useData, useWs } from '../api.ts'
 import { ago, isoDate, number, t } from '../i18n.ts'
@@ -8,45 +8,6 @@ import { ask, Button, Dialog, Empty, IconButton, Long, RolePicker, Select, Text,
 import { ProposalForm } from '../Discipline.tsx'
 import { AnyWho, outsideText, PersonPick, type Found } from '../Outside.tsx'
 import { Load, Panel, Who, type BlockProps } from './kit.tsx'
-import { Md } from './team.tsx'
-
-// ---------- Docs and policies ----------
-type Doc = { id: string; kind: string; title: string; roles: string[]; version: number; at: number; author: Person; signed: boolean }
-type FullDoc = Doc & { body: string; signatures: { done: { person: Person; at: number }[]; missing: Person[] } | null }
-export function DocsBlock({ block }: BlockProps) {
-  const { can } = useWs()
-  const kind: string = block.props.kind ?? 'doc', policy = kind === 'policy'
-  const data = useData<Doc[]>(can('docs.view') ? `/docs?kind=${kind}` : null, samples.docs(kind))
-  const [open, setOpen] = useState<string | null>(null), [write, setWrite] = useState(false)
-  if (!can('docs.view')) return <Panel block={block} title={t('Docs')}><Empty>{t("Your rank can't read documents.")}</Empty></Panel>
-  return <Panel block={block} title={policy ? t('Policies') : t('Docs')} action={can('docs.manage') && <Button small kind="quiet" onClick={() => setWrite(true)}><FilePlus2 size={16} />{policy ? t('New policy') : t('New doc')}</Button>}>
-    <Load from={data}>{(d) => d.length ? <ul className="docs">{d.map((x) => <li key={x.id}><button type="button" onClick={() => setOpen(x.id)}><b>{x.title}</b><small>{t('{who}, {when}', { who: x.author.displayName, when: ago(x.at) })}</small></button>{policy && <span className={x.signed ? 'tag approved' : 'tag pending'}>{x.signed ? t('Signed') : t('To sign')}</span>}</li>)}</ul>
-      : <Empty>{can('docs.manage') ? t('Nothing here yet. Write the first one.') : t('Nothing here yet.')}</Empty>}</Load>
-    {open && <DocDialog id={open} onClose={() => setOpen(null)} />}{write && <DocForm kind={kind} onClose={() => setWrite(false)} />}
-  </Panel>
-}
-export function DocDialog({ id, onClose }: { id: string; onClose: () => void }) {
-  const { can, send } = useWs(), data = useData<FullDoc>(`/docs/${id}`), [edit, set] = useState(false)
-  if (edit && data.data) return <DocForm kind={data.data.kind} start={data.data} onClose={onClose} />
-  return <Dialog wide title={data.data?.title ?? ''} onClose={onClose}><Load from={data}>{(d) => <>
-    <Md>{d.body}</Md>
-    {d.kind === 'policy' && <div className="sign">{d.signed ? <p>{t('You signed this policy.')}</p> : <Button kind="main" onClick={async () => { await send(`/docs/${id}/sign`, 'POST', { version: d.version }); refreshAll(); toast(t('Signed')) }}><PenLine size={16} />{t('I have read it and I agree')}</Button>}</div>}
-    {d.signatures && <section><h3>{t('Signatures')}</h3><p>{t('{a} signed, {b} missing', { a: d.signatures.done.length, b: d.signatures.missing.length })}</p><div className="faces">{d.signatures.missing.map((p) => <Who key={p.id} p={p} size={28} sub={t('Missing')} />)}</div></section>}
-    {can('docs.manage') && <div className="row between"><Button kind="danger" onClick={async () => { if (!(await ask(t('Delete this document? This cannot be undone.')))) return; await send(`/docs/${id}`, 'DELETE'); refreshAll(); onClose() }}>{t('Delete')}</Button><Button onClick={() => set(true)}><Pencil size={16} />{t('Edit')}</Button></div>}
-  </>}</Load></Dialog>
-}
-function DocForm({ kind, start, onClose }: { kind: string; start?: FullDoc; onClose: () => void }) {
-  const { ws, send } = useWs()
-  const [v, set] = useState({ kind, title: start?.title ?? '', body: start?.body ?? '', roles: start?.roles ?? [] })
-  const [look, setLook] = useState(false)
-  return <Dialog wide title={start ? t('Edit') : kind === 'policy' ? t('New policy') : t('New doc')} onClose={onClose}>
-    <Text label={t('Title')} value={v.title} onChange={(title) => set({ ...v, title })} />
-    {look ? <div className="preview"><Md>{v.body}</Md></div> : <Long label={t('Text')} hint={t('You can use Markdown: # titles, **bold**, - lists and [links](https://…).')} rows={14} value={v.body} onChange={(body) => set({ ...v, body })} />}
-    <RolePicker label={t('Who can read it')} roles={ws.roles} value={v.roles} onChange={(roles) => set({ ...v, roles })} />
-    {start && kind === 'policy' && <p className="muted">{t('If you change the text, everyone has to sign again.')}</p>}
-    <div className="row between"><Button kind="quiet" onClick={() => setLook(!look)}>{look ? t('Keep writing') : t('Preview')}</Button><Button kind="main" onClick={async () => { await send(start ? `/docs/${start.id}` : '/docs', start ? 'PUT' : 'POST', v); refreshAll(); toast(t('Saved')); onClose() }}>{t('Save')}</Button></div>
-  </Dialog>
-}
 
 // ---------- Custom lists ----------
 export type Rec = { id: string; data: Record<string, any>; /** The people named in the entry. */ who: Record<string, Found | null>; /** Their last rank proposal since the entry, for those who deal with them. */ proposal: { to: string; status: 'pending' | 'approved' | 'denied' } | null; person: Person; at: number; votes: number; voted: boolean }

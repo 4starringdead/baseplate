@@ -312,3 +312,9 @@ a.who { color: inherit; text-decoration: none; } a.who:hover b { text-decoration
 .picked { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 12px; border: 1px solid var(--line-strong); border-radius: min(var(--r), 12px); background: var(--surface); }
 .pick-any > label { display: flex; flex-direction: column; gap: 6px; } .pick-any .row { font-weight: 400; } .pick-any input { flex: 1; min-width: 0; }
 .who-out { color: inherit; text-decoration: none; min-width: 0; } .who-out:hover b { text-decoration: underline; }
+
+/* Docs and folders */
+.doc-list li > button:not(.icon-btn), .doc-list li > a { flex: 1; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 12px; padding: 11px 0; color: inherit; text-decoration: none; line-height: 1.35; } .doc-list li > * > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; } .doc-list li > a:hover b { text-decoration: underline; }
+.doc-icon { flex: none; width: 24px; display: grid; place-items: center; color: var(--muted); } .doc-search { margin-bottom: 8px; }
+.crumb-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 6px; } .doc-way { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; } .doc-way > span { display: inline-flex; align-items: center; gap: 4px; } .doc-way button { color: var(--accent-ink); min-height: 32px; } .doc-way button:hover { text-decoration: underline; }
+.doc-list li > .icon-btn { flex: none; display: inline-grid; padding: 0; width: 36px; }

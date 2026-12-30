@@ -19,7 +19,7 @@ const via = (parent: string, column: string) => `(SELECT p.wid FROM ${parent} p 
 const TABLES: Record<string, { key: string[]; wid: string }> = {
   users: { key: ['id'], wid: 'NULL' },
   workspaces: { key: ['id'], wid: 'r.id' },
-  ...Object.fromEntries(['collections', 'pages', 'posts', 'activity', 'quotas', 'notices', 'session_types', 'sessions', 'docs', 'staff_log', 'audit', 'media', 'teams', 'forms', 'notifications', 'sanctions', 'proposals'].map((t) => [t, { key: ['id'], wid: 'r.wid' }])),
+  ...Object.fromEntries(['collections', 'pages', 'posts', 'activity', 'quotas', 'notices', 'session_types', 'sessions', 'doc_folders', 'docs', 'staff_log', 'audit', 'media', 'teams', 'forms', 'notifications', 'sanctions', 'proposals'].map((t) => [t, { key: ['id'], wid: 'r.wid' }])),
   roles: { key: ['wid', 'id'], wid: 'r.wid' }, members: { key: ['wid', 'user_id'], wid: 'r.wid' }, person_rules: { key: ['wid', 'user_id'], wid: 'r.wid' }, person_info: { key: ['wid', 'user_id'], wid: 'r.wid' }, outsiders: { key: ['wid', 'user_id'], wid: 'r.wid' }, poll_votes: { key: ['wid', 'block_id', 'user_id'], wid: 'r.wid' },
   games: { key: ['wid', 'place'], wid: 'r.wid' },
   records: { key: ['id'], wid: via('collections', 'collection_id') },

@@ -98,6 +98,10 @@ CREATE INDEX proposals_user ON proposals(wid, user_id, at);
   for (const t of ['roles', 'teams']) for (const r of db.prepare(`SELECT rowid, perms FROM ${t}`).all() as any[]) { const p = JSON.parse(r.perms) as string[]; if (p.includes('staff.write')) db.prepare(`UPDATE ${t} SET perms=? WHERE rowid=?`).run(JSON.stringify([...new Set([...p, 'staff.sanction', 'staff.propose'])]), r.rowid) }
 }, `
 CREATE TABLE outsiders(wid TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id), roles TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(wid,user_id));
+`, `
+CREATE TABLE doc_folders(id TEXT PRIMARY KEY, wid TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, kind TEXT NOT NULL, name TEXT NOT NULL, color TEXT NOT NULL, roles TEXT NOT NULL, parent_id TEXT NOT NULL DEFAULT '');
+ALTER TABLE docs ADD COLUMN url TEXT NOT NULL DEFAULT '';
+ALTER TABLE docs ADD COLUMN folder_id TEXT NOT NULL DEFAULT '';
 `]
 
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
