@@ -8,7 +8,7 @@ import { color, fail, int, list, oneOf, str } from './input.ts'
 import { tell } from './live.ts'
 import { miniExtra, miniText } from './mini.ts'
 import { outsider, refresh } from './outside.ts'
-import { bossOf } from './people.ts'
+import { leads } from './departments.ts'
 import { towards } from './promotion.ts'
 import { audit, can, need, staff, type Ctx, type Env } from './workspace.ts'
 
@@ -21,7 +21,7 @@ const below = (c: Ctx, p: Member) => p.id !== c.get('me').id && (c.get('me').isO
 
 export const canSanction = (c: Ctx, p: Member) => can(c, 'staff.sanction') && below(c, p)
 /** Whoever has the permission, and the line manager of the person. */
-export const canPropose = (c: Ctx, p: Member) => below(c, p) && (can(c, 'staff.propose') || bossOf(c.get('w').id, p.id) === c.get('me').id)
+export const canPropose = (c: Ctx, p: Member) => below(c, p) && (can(c, 'staff.propose') || leads(c, p))
 const ACTIVE = 'revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)'
 export const pointsOf = (wid: string, id: number) => get(`SELECT COALESCE(SUM(points),0) n FROM sanctions WHERE wid=? AND user_id=? AND ${ACTIVE}`, wid, id, Date.now())!.n as number
 

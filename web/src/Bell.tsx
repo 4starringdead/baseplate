@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'wouter'
-import { Building2, AtSign, Bell as BellIcon, CalendarCheck, CalendarOff, ClipboardPen, FileText, Gavel, Star, Ticket, TrendingUp } from 'lucide-react'
+import { Award, Building2, CalendarClock, Crown, GraduationCap, ListChecks, AtSign, Bell as BellIcon, CalendarCheck, CalendarOff, ClipboardPen, FileText, Gavel, Star, Ticket, TrendingUp } from 'lucide-react'
 import { refreshTopic, useData, useWs } from './api.ts'
 import { ago, clock, isoDate, shortDate, t } from './i18n.ts'
 import { Empty, IconButton } from './ui.tsx'
@@ -16,6 +16,12 @@ function say({ kind, data: d }: Item): [React.ReactNode, string] {
     case 'rank': return [<Star />, t('Your rank is now {rank}', { rank: d.rank })]
     case 'department-in': return [<Building2 />, t('You are now in {name}', { name: d.name })]
     case 'department-out': return [<Building2 />, t('You are no longer in {name}', { name: d.name })]
+    case 'department-head': return [<Crown />, t('You now run {name}', { name: d.name })]
+    case 'task': return [<ListChecks />, t('{who} gave you a task: {title}', { who: d.who, title: d.title })]
+    case 'task-done': return [<ListChecks />, t('{who} finished a task: {title}', { who: d.who, title: d.title })]
+    case 'task-due': return [<CalendarClock />, d.due < new Date().toLocaleDateString('sv') ? t('This task is late: {title}', { title: d.title }) : t('This task is due on {date}: {title}', { title: d.title, date: isoDate(d.due) })]
+    case 'course-waiting': return [<GraduationCap />, t('{who} is ready for the practical part of {name}', { who: d.who, name: d.name })]
+    case 'course-passed': return [<Award />, t('You have passed {name}', { name: d.name })]
     case 'proposal': return [<TrendingUp />, t('{who} proposes {rank} for {name}', { who: d.who, rank: d.rank, name: d.name })]
     case 'proposal-yes': return [<TrendingUp />, t('Approved: {name} is now {rank}', { name: d.name, rank: d.rank })]
     case 'proposal-no': return [<TrendingUp />, t('Denied: {rank} for {name}', { name: d.name, rank: d.rank })]
@@ -30,7 +36,7 @@ function say({ kind, data: d }: Item): [React.ReactNode, string] {
     default: return [<ClipboardPen />, t('There is an answer to {form}', { form: d.form })]
   }
 }
-export function Bell({ onDoc, onProposals }: { onDoc: (id: string) => void; onProposals: () => void }) {
+export function Bell({ onDoc, onTask, onCourse, onProposals }: { onDoc: (id: string) => void; onTask: (id: string) => void; onCourse: (id: string) => void; onProposals: () => void }) {
   const { ws, send } = useWs(), data = useData<Item[]>('/notifications'), [open, set] = useState(false), box = useRef<HTMLDivElement>(null), [, go] = useLocation()
   const fresh = data.data?.filter((x) => !x.seen).length ?? 0
   useEffect(() => {
@@ -42,7 +48,7 @@ export function Bell({ onDoc, onProposals }: { onDoc: (id: string) => void; onPr
   const toggle = () => { set(!open); if (open && fresh && !ws.me.viewing) send('/notifications/seen', 'POST').then(() => refreshTopic('notifications')) }
   useEffect(() => { if (open || !fresh || !box.current?.dataset.was) return; send('/notifications/seen', 'POST').then(() => refreshTopic('notifications'), () => {}); delete box.current.dataset.was }, [open])
   useEffect(() => { if (open && box.current) box.current.dataset.was = '1' }, [open])
-  const follow = (x: Item) => { set(false); const [kind, id] = x.link.split(':'); if (kind === 'doc') onDoc(id); else if (kind === 'proposals') onProposals(); else if (kind === 'person') go(`/c/${ws.id}/people/${id}`); else if (kind === 'form') go(`/c/${ws.id}/forms/${id}/answers`); else if (kind === 'apply') window.open(`/f/${ws.id}/${id}`); else if (x.kind === 'rank' || x.kind.startsWith('department')) go(`/c/${ws.id}/people/${ws.me.id}${x.kind === 'rank' ? '/history' : ''}`); else { const want = { mention: 'wall', notice: 'notices', 'notice-yes': 'notices', 'notice-no': 'notices', claim: 'sessions' }[x.kind], p = ws.pages.find((y) => y.template === want); if (p) go(`/c/${ws.id}/${p.slug}`) } }
+  const follow = (x: Item) => { set(false); const [kind, id] = x.link.split(':'); if (kind === 'doc') onDoc(id); else if (kind === 'task') onTask(id); else if (kind === 'course') onCourse(id); else if (kind === 'proposals') onProposals(); else if (kind === 'person') go(`/c/${ws.id}/people/${id}`); else if (kind === 'form') go(`/c/${ws.id}/forms/${id}/answers`); else if (kind === 'apply') window.open(`/f/${ws.id}/${id}`); else if (x.kind === 'rank' || x.kind.startsWith('department')) go(`/c/${ws.id}/people/${ws.me.id}${x.kind === 'rank' ? '/history' : ''}`); else { const want = { mention: 'wall', notice: 'notices', 'notice-yes': 'notices', 'notice-no': 'notices', claim: 'sessions' }[x.kind], p = ws.pages.find((y) => y.template === want); if (p) go(`/c/${ws.id}/${p.slug}`) } }
   return <div className="bell" ref={box}><IconButton label={fresh ? t('Notifications, {n} new', { n: fresh }) : t('Notifications')} aria-expanded={open} onClick={toggle}><BellIcon size={19} />{fresh > 0 && <span className="count">{fresh > 9 ? '9+' : fresh}</span>}</IconButton>
     {open && <div className="popover notices-pop"><h3>{t('Notifications')}</h3>{data.data?.length ? <ul>{data.data.map((x) => { const [icon, text] = say(x); return <li key={x.id}><button type="button" className={x.seen ? '' : 'fresh'} onClick={() => follow(x)}>{icon}<span>{text}<small>{ago(x.at)}</small></span></button></li> })}</ul> : <Empty>{t('You are up to date.')}</Empty>}</div>}</div>
 }

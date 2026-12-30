@@ -11,7 +11,10 @@ import { templateFor } from '../shared/templates.ts'
 import { all, DEMO, get, newId, run, seal, sha, tx, UPLOAD_DIR } from './db.ts'
 import { auth, currentUser, limit, needsOwner, profileKey, savePerson } from './auth.ts'
 import { blocks, color, date, fail, fields, icon, ids, int, list, nav, oneOf, pageLook, record, safeUrl, signIn, str, theme, words } from './input.ts'
-import { bossOf, peopleRoutes } from './people.ts'
+import { courseRoutes } from './courses.ts'
+import { departmentRoutes, headOf, leadersOf, leads } from './departments.ts'
+import { taskRoutes } from './tasks.ts'
+import { peopleRoutes } from './people.ts'
 import { canPropose, canSanction, disciplineRoutes } from './discipline.ts'
 import { docRoutes, searchDocs } from './docs.ts'
 import { miniExtra, miniRoutes, miniText } from './mini.ts'
@@ -99,7 +102,7 @@ ws.get('/', (c) => {
   const pages = all('SELECT * FROM pages WHERE wid=? ORDER BY position', w.id).map(readPage).map((p) => { const canEdit = can(c, 'design') || chosen(c, p.editors); return { ...p, canEdit, blocks: canEdit ? p.blocks : p.blocks.filter((b) => !b.hidden) } }).filter((p) => p.canEdit || (!p.hidden && allowed(c, p.roles)))
   return c.json({
     ...w, pages, storage: { kind: storageOf(w.id), required: rules.required, failing: me.isOwner && storageFails(w.id) },
-    me: { ...me, perms: [...me.perms] },
+    me: { ...me, perms: [...me.perms], heads: headOf(c), leads: headOf(c).length > 0 || !!get("SELECT 1 FROM person_info WHERE wid=? AND json_extract(info,'$.data.manager')=?", w.id, me.id) },
     roles: readRoles(w.id).map((r) => (can(c, 'permissions') ? r : { ...r, perms: [], limits: {} })), teams: readTeams(w.id).map((t) => ({ id: t.id, name: t.name, color: t.color })),
     collections: all('SELECT * FROM collections WHERE wid=?', w.id).map(readCollection).filter((x) => can(c, 'lists') || allowed(c, x.viewRoles)),
     sessionTypes: all('SELECT * FROM session_types WHERE wid=? ORDER BY name', w.id).map((r): SessionType => ({ id: r.id, name: r.name, color: r.color, slots: JSON.parse(r.slots) })),
@@ -313,7 +316,7 @@ async function teamInput(c: Ctx, old?: Team) {
   const v = await c.req.json(), w = c.get('w'), me = c.get('me'), book = readBook(w.id), perms = permList(v.perms)
   mayGive(c, [...new Set([...(old?.perms ?? []), ...perms])])
   const roles = ids(v.roles).filter((r) => book.roles.some((x) => x.id === r))
-  const people = list(v.people ?? [], 'People', 500).map((p: any) => ({ id: int(p.id, 'Person', 1, Number.MAX_SAFE_INTEGER), ...(p.until ? { until: date(p.until, 'Date') } : {}) }))
+  const people = list(v.people ?? [], 'People', 500).map((p: any) => ({ id: int(p.id, 'Person', 1, Number.MAX_SAFE_INTEGER), ...(p.until ? { until: date(p.until, 'Date') } : {}), ...(p.head ? { head: true } : {}) }))
   if (new Set(people.map((p) => p.id)).size !== people.length) fail('The same person is twice in the department.')
   for (const p of people) {
     const m = get('SELECT roles FROM members WHERE wid=? AND user_id=?', w.id, p.id)
@@ -321,19 +324,20 @@ async function teamInput(c: Ctx, old?: Team) {
     if (!m) fail('That person is not in the group.', 404)
     if (!me.isOwner && p.id !== me.id && resolve(book, p.id, JSON.parse(m!.roles)).rank >= me.rank) fail('You can only add people below you.', 403)
   }
-  return { name: str(v.name, 'Name', 40), before: old?.perms ?? [], perms, vals: [color(v.color), JSON.stringify(perms), JSON.stringify(limitsFor(c, perms, v.limits)), JSON.stringify(roles), JSON.stringify(people)] as const }
+  return { name: str(v.name, 'Name', 40), before: old?.perms ?? [], perms, people, vals: [color(v.color), JSON.stringify(perms), JSON.stringify(limitsFor(c, perms, v.limits)), JSON.stringify(roles), JSON.stringify(people)] as const }
 }
 const team = (c: Ctx) => readTeams(c.get('w').id).find((t) => t.id === c.req.param('id')) ?? fail('That department does not exist.', 404)
+const newHeads = (c: Ctx, name: string, people: Team['people'], old?: Team) => tell(c.get('w').id, people.filter((p) => p.head && !old?.people.some((x) => x.id === p.id && x.head)).map((p) => p.id), 'department-head', { name }, '', c.get('me').id)
 ws.post('/teams', async (c) => {
   const t = await teamInput(c), id = newId()
   run('INSERT INTO teams(name,color,perms,limits,roles,people,id,wid) VALUES(?,?,?,?,?,?,?,?)', t.name, ...t.vals, id, c.get('w').id)
-  audit(c, 'Created a department', `${t.name} ${says([], t.perms)}`); syncSoon(c.get('w').id)
+  newHeads(c, t.name, t.people); audit(c, 'Created a department', `${t.name} ${says([], t.perms)}`); syncSoon(c.get('w').id)
   return c.json({ id })
 })
 ws.put('/teams/:id', async (c) => {
   const old = team(c), t = await teamInput(c, old)
   run('UPDATE teams SET name=?,color=?,perms=?,limits=?,roles=?,people=? WHERE id=?', t.name, ...t.vals, old.id)
-  audit(c, 'Edited a department', `${t.name} ${says(t.before, t.perms)}`); syncSoon(c.get('w').id)
+  newHeads(c, t.name, t.people, old); audit(c, 'Edited a department', `${t.name} ${says(t.before, t.perms)}`); syncSoon(c.get('w').id)
   return c.json({ ok: true })
 })
 ws.delete('/teams/:id', (c) => { need(c, 'permissions'); const t = team(c); mayGive(c, t.perms); run('DELETE FROM teams WHERE id=?', t.id); audit(c, 'Deleted a department', t.name); return c.json({ ok: true }) })
@@ -353,7 +357,7 @@ ws.put('/access/:id/departments', async (c) => {
   const wanted = new Map(list((await c.req.json()).list, 'Departments', 200).map((x: any) => [str(x.id, 'Department', 40), x.until ? date(x.until, 'Date') : '']))
   const before = readTeams(w.id), changes = before.flatMap((t) => { const p = t.people.find((x) => x.id === u.id), until = wanted.get(t.id); return !!p === wanted.has(t.id) && (p?.until ?? '') === (until ?? '') ? [] : [{ t, was: !!p, until }] })
   for (const { t } of changes) { mayGive(c, t.perms); limitsFor(c, t.perms, t.limits) }
-  tx(() => { for (const { t, until } of changes) run('UPDATE teams SET people=? WHERE id=?', JSON.stringify([...t.people.filter((x) => x.id !== u.id), ...(until === undefined ? [] : [{ id: u.id, ...(until && { until }) }])]), t.id) })
+  tx(() => { for (const { t, until } of changes) run('UPDATE teams SET people=? WHERE id=?', JSON.stringify([...t.people.filter((x) => x.id !== u.id), ...(until === undefined ? [] : [{ ...t.people.find((x) => x.id === u.id), id: u.id, until: until || undefined }])]), t.id) })
   for (const { t, was, until } of changes) if (was !== (until !== undefined)) tell(w.id, [u.id], until === undefined ? 'department-out' : 'department-in', { name: t.name }, '', c.get('me').id)
   if (changes.length) { audit(c, 'Changed departments', `${u.username}: ${readTeams(w.id).filter((t) => t.people.some((x) => x.id === u.id)).map((t) => t.name).join(', ') || '–'}`); syncSoon(w.id) }
   return c.json({ ok: true })
@@ -520,7 +524,7 @@ function progress(w: Ctx['var']['w'], people: ReturnType<typeof staff>, c?: Ctx,
   })
 }
 /** Quotas done by hand are marked by the line manager, and by whoever manages quotas with the people below them. */
-const marksFor = (c: Ctx, p: ReturnType<typeof staff>[number]) => c.get('me').isOwner || (p.id !== c.get('me').id && (bossOf(c.get('w').id, p.id) === c.get('me').id || (can(c, 'quotas.manage') && p.rank < c.get('me').rank)))
+const marksFor = (c: Ctx, p: ReturnType<typeof staff>[number]) => c.get('me').isOwner || (p.id !== c.get('me').id && (leads(c, p) || (can(c, 'quotas.manage') && p.rank < c.get('me').rank)))
 ws.get('/quotas', (c) => {
   const w = c.get('w'), scope = c.req.query('scope'), everyone = scope === 'all' && can(c, 'activity.all'), shift = c.req.query('shift') === '-1' ? -1 : 0, team = staff(w.id)
   // Only what this person has to mark.
@@ -550,14 +554,15 @@ ws.delete('/quotas/:id', (c) => { need(c, 'quotas.manage'); run('DELETE FROM quo
 // ---------- Notices ----------
 ws.get('/notices', (c) => {
   const w = c.get('w'), view = oneOf(c.req.query('view') ?? 'mine', ['mine', 'review', 'away'], 'View')
-  if (view === 'review') need(c, 'notices.manage')
+  const every = can(c, 'notices.manage'), mine = view === 'review' && !every ? new Set(staff(w.id).filter((p) => leads(c, p)).map((p) => p.id)) : null
+  if (mine && !mine.size) need(c, 'notices.manage')
   const today = localDay(w.timezone).iso
   const base = 'SELECT n.*, u.username, u.display_name, u.avatar FROM notices n JOIN users u ON u.id=n.user_id WHERE wid=? '
   const rows = view === 'mine' ? all(base + 'AND user_id=? ORDER BY at DESC LIMIT 30', w.id, c.get('me').id)
-    : view === 'review' ? all(base + "ORDER BY status='pending' DESC, at DESC LIMIT 60", w.id)
+    : view === 'review' ? all(base + "ORDER BY status='pending' DESC, at DESC LIMIT ?", w.id, mine ? 2000 : 60).filter((r) => !mine || mine.has(r.user_id)).slice(0, 60)
     : all(base + "AND status='approved' AND end>=? ORDER BY start LIMIT 60", w.id, today)
   // Reasons can be personal: only the person and whoever reviews can read them.
-  return c.json(rows.map((r) => ({ id: r.id, person: person(r), start: r.start, end: r.end, status: r.status, ...(can(c, 'notices.manage') || r.user_id === c.get('me').id ? { reason: r.reason, extra: JSON.parse(r.extra) } : { reason: '', extra: [] }) })))
+  return c.json(rows.map((r) => ({ id: r.id, person: person(r), start: r.start, end: r.end, status: r.status, ...(every || mine || r.user_id === c.get('me').id ? { reason: r.reason, extra: JSON.parse(r.extra) } : { reason: '', extra: [] }) })))
 })
 ws.post('/notices', async (c) => {
   need(c, 'notices.request')
@@ -566,13 +571,14 @@ ws.post('/notices', async (c) => {
   if (end < localDay(c.get('w').timezone).iso) fail('Those dates have already passed.')
   run('INSERT INTO notices(id,wid,user_id,start,end,reason,at,extra) VALUES(?,?,?,?,?,?,?,?)', newId(), c.get('w').id, c.get('me').id, start, end, miniText(c.get('w').id, 'notice', 'reason', v.reason, 'Reason', 1000), Date.now(), miniExtra(c.get('w').id, 'notice', v.extra))
   notify(c.get('w'), c.get('me').displayName, `${start} – ${end}`)
-  tell(c.get('w').id, staff(c.get('w').id).filter((p) => p.can('notices.manage')).map((p) => p.id), 'notice', { who: c.get('me').displayName, from: start, to: end }, '', c.get('me').id)
+  tell(c.get('w').id, [...staff(c.get('w').id).filter((p) => p.can('notices.manage')).map((p) => p.id), ...leadersOf(c.get('w').id, staff(c.get('w').id).find((p) => p.id === c.get('me').id)!)], 'notice', { who: c.get('me').displayName, from: start, to: end }, '', c.get('me').id)
   return c.json({ ok: true })
 })
 ws.patch('/notices/:id', async (c) => {
-  need(c, 'notices.manage')
   const status = oneOf((await c.req.json()).status, ['approved', 'denied'], 'Status')
   const n = get('SELECT user_id, start, end FROM notices WHERE id=? AND wid=?', c.req.param('id'), c.get('w').id)
+  const who = n && staff(c.get('w').id).find((p) => p.id === n.user_id)
+  if (!who || !leads(c, who)) need(c, 'notices.manage')
   if (n?.user_id === c.get('me').id && !c.get('me').isOwner) fail('Someone else has to review your own request.', 403)
   run('UPDATE notices SET status=?, reviewer_id=? WHERE id=? AND wid=?', status, c.get('me').id, c.req.param('id'), c.get('w').id)
   if (n) tell(c.get('w').id, [n.user_id], status === 'approved' ? 'notice-yes' : 'notice-no', { from: n.start, to: n.end }, '', c.get('me').id)
@@ -689,6 +695,9 @@ ws.post('/staff/:id/rank', async (c) => {
   return c.json({ ok: true })
 })
 disciplineRoutes(ws, { canRank, setRank })
+taskRoutes(ws)
+courseRoutes(ws)
+departmentRoutes(ws, { cantGive, mayAssign })
 promotionRoutes(ws, { progress, canPropose, canRank })
 outsideRoutes(ws, { canPropose, limit })
 
@@ -779,7 +788,7 @@ ws.get('/search', (c) => {
   })
 })
 
-peopleRoutes(ws, { minutes, canRank, quotas: (w, people, c) => progress(w, people, c).filter((q) => q.people.length), more: (c, p) => { const see = can(c, 'staff.sanction') || can(c, 'staff.notes'), mine = p.id === c.get('me').id; return { canAssign: mayAssign(c, p), canSanction: canSanction(c, p), canPropose: canPropose(c, p), sanctions: see || (mine && c.get('w').discipline.show), suspended: see ? p.suspended : 0 } } })
+peopleRoutes(ws, { minutes, canRank, quotas: (w, people, c) => progress(w, people, c).filter((q) => q.people.length), more: (c, p) => { const see = can(c, 'staff.sanction') || can(c, 'staff.notes'), mine = p.id === c.get('me').id; return { leads: leads(c, p), canAssign: mayAssign(c, p), canSanction: canSanction(c, p), canPropose: canPropose(c, p), sanctions: see || (mine && c.get('w').discipline.show), suspended: see ? p.suspended : 0 } } })
 widgetRoutes(ws, { minutes, quotas: progress })
 liveRoutes(ws)
 designRoutes(ws, freeSlug)

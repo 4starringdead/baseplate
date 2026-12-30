@@ -49,9 +49,9 @@ function QuotaForm({ start, onClose }: { start: Partial<Quota>; onClose: () => v
 // ---------- Time off ----------
 type Notice = { id: string; person: Person; start: string; end: string; status: string; reason: string; extra?: Extra[] }
 export function NoticesBlock({ block }: BlockProps) {
-  const { can, send } = useWs()
+  const { ws, can, send } = useWs()
   const view: string = block.props.view ?? 'mine'
-  const blocked = view === 'review' && !can('notices.manage')
+  const blocked = view === 'review' && !can('notices.manage') && !ws.me.leads
   const data = useData<Notice[]>(blocked ? null : `/notices?view=${view}`, samples.notices().filter((n) => view !== 'away' || n.status === 'approved'))
   const [open, set] = useState(false)
   if (blocked) return <Panel block={block} title={t('Requests')}><Empty>{t('Only reviewers see the requests of the team.')}</Empty></Panel>

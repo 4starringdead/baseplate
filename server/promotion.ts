@@ -6,7 +6,8 @@ import { readRoles } from './access.ts'
 import { all, get, run, tx } from './db.ts'
 import { date, fail, ids, int, str } from './input.ts'
 import { outsider, type Member } from './outside.ts'
-import { bossOf } from './people.ts'
+import { courseNames, passedCourses } from './courses.ts'
+import { leads } from './departments.ts'
 import { localDay, localMidnight, period } from './time.ts'
 import { audit, can, need, staff, type Ctx, type Env } from './workspace.ts'
 
@@ -45,6 +46,7 @@ export function nextRanks(w: Workspace, people: Member[], only = ''): Map<number
   const sanctions = count('user_id', 'SELECT user_id u, COUNT(*) n FROM sanctions WHERE wid=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)', now)
   const forms = new Map(all('SELECT id, name FROM forms WHERE wid=?', w.id).map((f) => [f.id as string, f.name as string]))
   const passed = new Set(all("SELECT s.form_id f, s.user_id u FROM submissions s JOIN forms f ON f.id=s.form_id WHERE f.wid=? AND s.status='accepted' AND s.user_id IS NOT NULL", w.id).map((r) => `${r.f}:${r.u}`))
+  const courses = courseNames(w.id), trained = passedCourses(w.id)
   // Finished periods, newest first. Being away for part of one excuses it.
   const most = Math.max(0, ...some.flatMap((p) => goals(p).map((r) => rules[r.id].quotas))), past: { missed: Set<number>; had: Set<number> }[] = []
   for (let i = 1; i <= most; i++) {
@@ -67,6 +69,8 @@ export function nextRanks(w: Workspace, people: Member[], only = ''): Map<number
       if (q.quotas && past.slice(0, q.quotas).some((x) => x.had.has(p.id))) { let n = 0; while (n < q.quotas && !past[n].missed.has(p.id)) n++; checks.push({ key: 'quotas', value: n, target: q.quotas, met: n >= q.quotas }) }
       if (q.clean) { const n = sanctions.get(p.id) ?? 0; checks.push({ key: 'clean', value: n, target: 0, met: !n }) }
       if (q.form && forms.has(q.form)) { const ok = passed.has(`${q.form}:${p.id}`); checks.push({ key: 'form', value: +ok, target: 1, met: ok, name: forms.get(q.form) }) }
+      const asked = (q.courses ?? []).filter((x) => courses.has(x))
+      if (asked.length) { const left = asked.filter((x) => !trained.has(`${x}:${p.id}`)); checks.push({ key: 'courses', value: asked.length - left.length, target: asked.length, met: !left.length, name: left.map((x) => courses.get(x)).join(', ') }) }
       return { roleId: r.id, role: r.name, since: s.at, known: !!s.sure, checks, ready: checks.every((x) => x.met), strict: q.strict }
     }))
   }
@@ -77,7 +81,7 @@ export const towards = (w: Workspace, p: Member, roleId: string) => nextRanks(w,
 
 export function promotionRoutes(ws: Hono<Env>, tools: { progress: Progress; canPropose: (c: Ctx, p: Member) => boolean; canRank: (c: Ctx, id: number, rank: number) => boolean }) {
   progress = tools.progress
-  const deals = (c: Ctx, p: Member) => tools.canPropose(c, p) || tools.canRank(c, p.id, p.rank) || c.get('me').isOwner || bossOf(c.get('w').id, p.id) === c.get('me').id
+  const deals = (c: Ctx, p: Member) => tools.canPropose(c, p) || tools.canRank(c, p.id, p.rank) || c.get('me').isOwner || leads(c, p)
   ws.get('/staff/:id/next', async (c) => {
     const w = c.get('w'), id = Number(c.req.param('id')), mate = staff(w.id).find((x) => x.id === id), p = mate ?? outsider(w.id, id) ?? fail('That person is not in the team.', 404), self = p.id === c.get('me').id
     if (!self && !deals(c, p)) fail("Your rank doesn't have permission for this.", 403)
@@ -112,7 +116,7 @@ export function promotionRoutes(ws: Hono<Env>, tools: { progress: Progress; canP
       if (!to) continue // The rank was deleted in Roblox.
       const from = ids(x.from).filter((r) => roles.has(r) && roles.get(r)!.rank < to.rank), form = str(x.form ?? '', 'Form', 40, 0)
       if (form && !get('SELECT 1 FROM forms WHERE id=? AND wid=?', form, w.id)) fail('That form no longer exists.', 404)
-      const r = { from, minutes: int(x.minutes, 'Hours', 0, 600_000), days: int(x.days, 'Days', 0, 3650), hosted: int(x.hosted, 'Sessions', 0, 1000), attended: int(x.attended, 'Sessions', 0, 1000), quotas: int(x.quotas, 'Quotas', 0, 12), clean: !!x.clean, form, strict: !!x.strict }
+      const r = { from, minutes: int(x.minutes, 'Hours', 0, 600_000), days: int(x.days, 'Days', 0, 3650), hosted: int(x.hosted, 'Sessions', 0, 1000), attended: int(x.attended, 'Sessions', 0, 1000), quotas: int(x.quotas, 'Quotas', 0, 12), clean: !!x.clean, form, courses: ids(x.courses).filter((y) => courseNames(w.id).has(y)), strict: !!x.strict }
       if (!from.length) fail(`Choose which rank people come from to reach ${to.name}.`)
       if (!asksNothing(r)) out[id] = r
     }

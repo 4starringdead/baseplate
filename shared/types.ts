@@ -12,7 +12,7 @@ export const BLOCK_TYPES = [
   'text', 'image', 'shape', 'button', 'wall', 'sessions', 'quotas', 'activity',
   'leaderboard', 'notices', 'staff', 'docs', 'collection', 'stat', 'icon', 'video', 'form', 'forms', 'online',
   'rich', 'callout', 'countdown', 'clock', 'links', 'poll', 'pinned', 'heatmap', 'goal', 'hours', 'groups', 'quota-done', 'next-session', 'hosts', 'calendar',
-  'birthdays', 'newcomers', 'org', 'ranks', 'spotlight', 'times', 'career', 'to-sign', 'signatures', 'answers', 'list-chart', 'top-entries', 'proposals', 'sanctions', 'ready',
+  'birthdays', 'newcomers', 'org', 'ranks', 'spotlight', 'times', 'career', 'to-sign', 'signatures', 'answers', 'list-chart', 'top-entries', 'proposals', 'sanctions', 'ready', 'tasks', 'courses', 'departments',
 ] as const
 export type BlockType = (typeof BLOCK_TYPES)[number]
 /** Blocks that show one of the company's lists. */
@@ -183,6 +183,8 @@ export const PERMS = [
   { key: 'staff.rank', group: 'Staff', label: 'Change ranks in the Roblox group' },
   { key: 'forms.review', group: 'Forms', label: 'Review the answers of every form' },
   { key: 'forms.manage', group: 'Forms', label: 'Create and edit forms' },
+  { key: 'tasks.manage', group: 'Tasks and training', label: 'Give tasks to anyone and see them all' },
+  { key: 'courses.manage', group: 'Tasks and training', label: 'Write courses, follow everyone and sign them off' },
   { key: 'docs.view', group: 'Docs and policies', label: 'Read and sign documents' },
   { key: 'docs.manage', group: 'Docs and policies', label: 'Write documents' },
   { key: 'docs.signatures', group: 'Docs and policies', label: 'See who signed' },
@@ -204,7 +206,7 @@ const STAFF: Perm[] = ['access', 'wall.view', 'sessions.view', 'sessions.claim',
 export const PERM_PRESETS: Record<'none' | 'staff' | 'manager' | 'admin', Perm[]> = {
   none: [], staff: STAFF,
   manager: [...STAFF, 'wall.post', 'wall.pin', 'wall.delete', 'sessions.host', 'sessions.manage', 'sessions.types', 'activity.all', 'activity.manage', 'quotas.manage', 'notices.manage',
-    'staff.notes', 'staff.write', 'staff.delete', 'staff.sanction', 'staff.propose', 'staff.info', 'forms.review', 'docs.manage', 'docs.signatures', 'records.manage'],
+    'staff.notes', 'staff.write', 'staff.delete', 'staff.sanction', 'staff.propose', 'staff.info', 'forms.review', 'docs.manage', 'docs.signatures', 'tasks.manage', 'courses.manage', 'records.manage'],
   admin: ['access', 'admin'],
 }
 
@@ -214,7 +216,7 @@ export const PERM_PRESETS: Record<'none' | 'staff' | 'manager' | 'admin', Perm[]
 export type Audience = string[]
 /** Highest rank someone may give, when their permission to change ranks has a ceiling. */
 export type Limits = { rank?: string }
-export type Team = { id: string; name: string; color: string; perms: Perm[]; limits: Limits; roles: string[]; people: { id: number; until?: string }[] }
+export type Team = { id: string; name: string; color: string; perms: Perm[]; limits: Limits; roles: string[]; people: { id: number; until?: string; /** Runs the department. */ head?: boolean }[] }
 /** Exceptions of one person. Denied permissions always win. */
 export type PersonRule = { userId: number; allow: Perm[]; deny: Perm[] }
 

@@ -106,7 +106,19 @@ ALTER TABLE docs ADD COLUMN folder_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE workspaces ADD COLUMN promotion TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE proposals ADD COLUMN checks TEXT NOT NULL DEFAULT '';
 CREATE TABLE rank_since(wid TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id), role_id TEXT NOT NULL, at INTEGER NOT NULL, sure INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(wid,user_id));
-`]
+`, () => {
+  db.exec(`
+CREATE TABLE tasks(id TEXT PRIMARY KEY, wid TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', due TEXT NOT NULL DEFAULT '', priority INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'todo', people TEXT NOT NULL DEFAULT '[]', team_id TEXT NOT NULL DEFAULT '', steps TEXT NOT NULL DEFAULT '[]', user_id INTEGER NOT NULL REFERENCES users(id), at INTEGER NOT NULL, done_at INTEGER, reminded INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX tasks_wid ON tasks(wid, status);
+CREATE TABLE courses(id TEXT PRIMARY KEY, wid TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, name TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', image TEXT NOT NULL DEFAULT '', color TEXT NOT NULL, open INTEGER NOT NULL DEFAULT 0, roles TEXT NOT NULL DEFAULT '[]', lessons TEXT NOT NULL DEFAULT '[]', exam TEXT NOT NULL, practical INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL);
+CREATE TABLE course_people(course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id), done TEXT NOT NULL DEFAULT '[]', score INTEGER, tries INTEGER NOT NULL DEFAULT 0, tried_at INTEGER NOT NULL DEFAULT 0, exam_ok INTEGER NOT NULL DEFAULT 0, passed_at INTEGER, by_id INTEGER, PRIMARY KEY(course_id,user_id));
+`)
+  // Whoever manages quotas can give tasks, and whoever writes documents can write courses.
+  for (const t of ['roles', 'teams']) for (const r of db.prepare(`SELECT rowid, perms FROM ${t}`).all() as any[]) {
+    const p = JSON.parse(r.perms) as string[], more = [...(p.includes('quotas.manage') ? ['tasks.manage'] : []), ...(p.includes('docs.manage') ? ['courses.manage'] : [])]
+    if (more.length) db.prepare(`UPDATE ${t} SET perms=? WHERE rowid=?`).run(JSON.stringify([...new Set([...p, ...more])]), r.rowid)
+  }
+}]
 
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
 for (let i = version; i < MIGRATIONS.length; i++) tx(() => { const m = MIGRATIONS[i]; if (typeof m === 'string') db.exec(m); else m(); db.exec(`PRAGMA user_version=${i + 1}`) })

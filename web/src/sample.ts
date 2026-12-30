@@ -1,4 +1,6 @@
 // Made-up content for the wizard, so an empty company still shows how each block will look.
+import type { CourseCard } from '../../shared/courses.ts'
+import type { Task } from '../../shared/tasks.ts'
 import type { Person } from '../../shared/types.ts'
 import { t } from './i18n.ts'
 
@@ -26,6 +28,9 @@ export const samples = {
   ],
   staff: () => PEOPLE.map((x, i) => ({ ...x, role: [t('Manager'), t('Supervisor'), t('Staff'), t('Staff'), t('Trainee')][i], roleId: '', roleIds: [], rank: 200 - i, away: i === 3, minutes: 310 - i * 55 })),
   proposals: () => [{ id: '1', person: PEOPLE[3], from: t('Staff'), to: t('Supervisor'), up: true, reason: t('Has hosted every weekend for two months.'), note: '', status: 'pending' as const, at: now - 5 * H, decidedAt: null, author: PEOPLE[1], reviewer: null, canDecide: true, mine: false }],
+  tasks: (): Task[] => [['Prepare the event of Saturday', 0, 1, 'doing', 2], ['Welcome the new trainees', 3, 0, 'todo', 0], ['Check the uniforms', 6, 0, 'todo', 0]].map(([title, due, priority, status, n], i) => ({ id: String(i), title: t(title as string), body: '', due: day(due as number), priority: priority as 0 | 1, status: status as 'todo', people: PEOPLE.slice(i, i + 2), team: null, steps: Array.from({ length: n as number }, (_, k) => ({ text: '', done: !k })), author: PEOPLE[0], at: now, doneAt: null, mine: true, canEdit: true, canMove: true, canTake: false })),
+  courses: (): CourseCard[] => [['First day', '#0D69AC', 3, 3, 'passed'], ['Security', '#C4281C', 4, 1, 'started'], ['Hosting a session', '#287F47', 2, 0, 'new']].map(([name, color, lessons, done, state], i) => ({ id: String(i), name: t(name as string), summary: '', image: '', color: color as string, open: true, roles: [], lessons: lessons as number, done: done as number, exam: i > 0, practical: i === 2, state: state as 'new', passedAt: null })),
+  departments: () => [[t('Security'), '#C4281C', 0], [t('Human Resources'), '#6B327C', 2]].map(([name, color, i], k) => ({ id: String(k), name: name as string, color: color as string, mine: !k, canManage: false, people: PEOPLE.slice(i as number, (i as number) + 3).map((p, j) => ({ ...p, role: j ? t('Staff') : t('Supervisor'), head: !j, until: '', byRank: false, canRemove: false })) })),
   ready: () => [
     { person: { ...PEOPLE[3], inTeam: true, inGroup: true, role: t('Staff'), roleId: '', rank: 50, canPropose: true }, asked: '', next: [{ roleId: '1', role: t('Supervisor'), since: now - 700 * H, known: true, strict: false, ready: true, checks: [{ key: 'minutes' as const, value: 400, target: 300, met: true }] }] },
     { person: { ...PEOPLE[4], inTeam: true, inGroup: true, role: t('Staff'), roleId: '', rank: 50, canPropose: true }, asked: '', next: [{ roleId: '1', role: t('Supervisor'), since: now - 700 * H, known: true, strict: false, ready: false, checks: [{ key: 'minutes' as const, value: 210, target: 300, met: false }, { key: 'days' as const, value: 29, target: 14, met: true }] }] },

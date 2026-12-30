@@ -125,6 +125,7 @@ export const TEMPLATES: SectionTemplate[] = [
     layouts: [
       { name: 'Table and news', blocks: [...title('Staff', 'Everyone in {company}.'), b('newcomers', 0, 4, 8, 12, { limit: 4 }), b('birthdays', 8, 4, 8, 12, { limit: 4 }), b('times', 16, 4, 8, 12), b('staff', 0, 16, 24, 18, { noTitle: true, view: 'table', ...grow })] },
       { name: 'Organization chart', blocks: [...title('Staff', 'Everyone in {company}.'), b('org', 0, 4, 15, 26, { ...grow }), b('spotlight', 15, 4, 9, 11), b('ranks', 15, 15, 9, 13)] },
+      { name: 'With departments', blocks: [...title('Staff', 'Everyone in {company}.'), b('departments', 0, 4, 24, 14, { scope: 'all', ...grow }), b('staff', 0, 18, 24, 18, { view: 'table', ...grow })] },
       { name: 'Table', blocks: [...title('Staff', 'Everyone in {company}.'), b('staff', 0, 4, 24, 18, { noTitle: true, view: 'table', ...grow })] },
       { name: 'Cards', blocks: [...title('Meet the team', 'Everyone in {company}.'), b('staff', 0, 4, 24, 18, { noTitle: true, view: 'cards', ...grow }, { fill: 'none' })] },
     ],
@@ -142,6 +143,20 @@ export const TEMPLATES: SectionTemplate[] = [
     layouts: [
       { name: 'Side by side', blocks: [...title('Promotions and sanctions', 'Decide together who goes up, and keep track of warnings.'), b('ready', 0, 4, 12, 16, { close: true, ...grow }), b('proposals', 12, 4, 12, 8, { view: 'pending', ...grow }), b('sanctions', 12, 12, 12, 8, { ...grow })] },
       { name: 'One above the other', blocks: [...title('Promotions and sanctions', 'Decide together who goes up, and keep track of warnings.'), b('ready', 0, 4, 24, 12, { close: true, ...grow }), b('proposals', 0, 16, 24, 12, { view: 'all', ...grow }), b('sanctions', 0, 28, 24, 12, { ...grow })] },
+    ],
+  },
+  {
+    id: 'tasks', name: 'Tasks', icon: 'ListChecks', description: 'Who has to do what, and for when',
+    layouts: [
+      { name: 'Board', blocks: [...title('Tasks', 'Who has to do what, and for when.'), b('tasks', 0, 4, 24, 18, { noTitle: true, view: 'board', scope: 'all', ...grow })] },
+      { name: 'List', blocks: [...title('Tasks', 'Who has to do what, and for when.'), b('tasks', 0, 4, 24, 18, { noTitle: true, view: 'list', scope: 'mine', ...grow })] },
+    ],
+  },
+  {
+    id: 'training', name: 'Training', icon: 'GraduationCap', description: 'Courses with lessons and exams, to learn before going up',
+    layouts: [
+      { name: 'Courses', blocks: [...title('Training', 'Learn at your own pace, and pass the exam when you are ready.'), b('courses', 0, 4, 24, 16, { noTitle: true, show: 'all', ...grow })] },
+      { name: 'With who is ready', blocks: [...title('Training', 'Learn at your own pace, and pass the exam when you are ready.'), b('courses', 0, 4, 24, 14, { noTitle: true, show: 'all', ...grow }), b('ready', 0, 18, 24, 12, { close: true, ...grow })] },
     ],
   },
   {

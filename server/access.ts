@@ -15,13 +15,13 @@ export const readBook = (wid: string): Book => ({ roles: readRoles(wid), teams: 
 export type Source = { kind: 'rank' | 'team' | 'person' | 'owner'; name: string }
 export type Access = { perms: Set<Perm>; tokens: string[]; rank: number; maxRank: number; roleName: string; roleId: string; roleIds: string[]; teams: Team[]; isOwner: boolean; suspended: number; sources: Map<Perm, Source[]> }
 
-const current = (until?: string) => !until || until >= new Date().toISOString().slice(0, 10)
+export const isCurrent = (until?: string) => !until || until >= new Date().toISOString().slice(0, 10)
 
 export function resolve(book: Book, userId: number, held: string[]): Access {
   const mine = book.roles.filter((r) => held.includes(r.id)), isOwner = book.ownerId === userId
   // Whoever leaves the group loses their teams and exceptions too.
   const inside = mine.length > 0 || isOwner
-  const teams = inside ? book.teams.filter((t) => t.roles.some((r) => held.includes(r)) || t.people.some((p) => p.id === userId && current(p.until))) : []
+  const teams = inside ? book.teams.filter((t) => t.roles.some((r) => held.includes(r)) || t.people.some((p) => p.id === userId && isCurrent(p.until))) : []
   const rule = inside ? book.rules.find((r) => r.userId === userId) : undefined
   const sources = new Map<Perm, Source[]>(), rank = isOwner ? 256 : mine[0]?.rank ?? 0
   let ceiling = 0

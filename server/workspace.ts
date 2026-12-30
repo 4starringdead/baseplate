@@ -3,7 +3,7 @@ import type { Context, MiddlewareHandler } from 'hono'
 import { DEFAULT_NAV_STYLE, DEFAULT_THEME, type Audience, type Nav, type NavItem, type Perm, type Person, type Role, type Theme, type Workspace } from '../shared/types.ts'
 import { defaultDiscipline } from '../shared/discipline.ts'
 import { DEFAULT_PROFILE } from '../shared/profile.ts'
-import { fits, namedPeople, readBook, readRoles, resolve, type Access } from './access.ts'
+import { isCurrent, fits, namedPeople, readBook, readRoles, resolve, type Access } from './access.ts'
 import { all, DEMO, get, run, tx, unseal } from './db.ts'
 import { currentUser, savePerson } from './auth.ts'
 import { fail } from './input.ts'
@@ -91,7 +91,7 @@ export function staff(wid: string) {
     const a = resolve(book, u.id, JSON.parse(u.roles))
     if (!a.perms.has('access')) return []
     return [{ id: u.id as number, username: u.username as string, displayName: u.display_name as string, avatar: u.avatar as string, suspended: a.suspended, tokens: a.tokens, can: (p: Perm) => !a.suspended && a.perms.has(p), roleIds: a.roleIds, roleId: a.roleId, role: a.roleName, rank: a.isOwner ? Math.max(a.rank, 256) : a.rank,
-      teams: a.teams.map((t) => ({ name: t.name, color: t.color })) }]
+      teams: a.teams.map((t) => ({ name: t.name, color: t.color, head: t.people.some((p) => p.id === u.id && p.head && isCurrent(p.until)) })) }]
   }).sort((a, b) => b.rank - a.rank || a.username.localeCompare(b.username))
 }
 

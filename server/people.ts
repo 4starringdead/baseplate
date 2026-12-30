@@ -1,4 +1,5 @@
 // The page of each person: their details, activity, history and time off.
+import { leads } from './departments.ts'
 import type { Hono } from 'hono'
 import { asField, BUILT_IN, isBuiltIn, isFixed, type ProfileField } from '../shared/profile.ts'
 import type { Person, Workspace } from '../shared/types.ts'
@@ -50,7 +51,7 @@ export function peopleRoutes(ws: Hono<Env>, tools: {
 }) {
   ws.get('/staff/:id', (c) => {
     const w = c.get('w'), team = staff(w.id), p = find(c, team), info = readInfo(w.id, p.id), mine = self(c, p), over = manages(c, p)
-    const sees = mine || can(c, 'activity.all') || info.data.manager === c.get('me').id, [from, to] = period(w.timezone, 'week'), today = localDay(w.timezone).iso
+    const sees = mine || can(c, 'activity.all') || leads(c, p), [from, to] = period(w.timezone, 'week'), today = localDay(w.timezone).iso
     if (!info.data.joined) void askJoined(w, p.id)
     const bosses = new Map(all('SELECT user_id, info FROM person_info WHERE wid=?', w.id).map((r) => [r.user_id as number, JSON.parse(r.info).data?.manager as number | undefined]))
     // The chain of command follows the same privacy as its field.
@@ -70,7 +71,7 @@ export function peopleRoutes(ws: Hono<Env>, tools: {
 
   ws.get('/staff/:id/activity', (c) => {
     const w = c.get('w'), p = find(c), now = Date.now()
-    if (!self(c, p) && bossOf(w.id, p.id) !== c.get('me').id) need(c, 'activity.all')
+    if (!self(c, p) && !leads(c, p)) need(c, 'activity.all')
     const weeks = Array.from({ length: 12 }, (_, i) => {
       const [from, to] = period(w.timezone, 'week', now, i - 11)
       return { from: localDay(w.timezone, from).iso, minutes: Math.floor((get('SELECT SUM(MIN(end,?)-MAX(start,?)) ms FROM activity WHERE wid=? AND user_id=? AND end>? AND start<?', to, from, w.id, p.id, from, to)?.ms ?? 0) / 60000) }
@@ -93,7 +94,7 @@ export function peopleRoutes(ws: Hono<Env>, tools: {
 
   /** Everyone in the team can see approved days. Reasons and the rest are for the person and whoever reviews. */
   ws.get('/staff/:id/notices', (c) => {
-    const w = c.get('w'), p = find(c), full = self(c, p) || can(c, 'notices.manage')
+    const w = c.get('w'), p = find(c), full = self(c, p) || can(c, 'notices.manage') || leads(c, p)
     return c.json(all(`SELECT * FROM notices WHERE wid=? AND user_id=? ${full ? '' : "AND status='approved'"} ORDER BY start DESC LIMIT 60`, w.id, p.id)
       .map((r) => ({ id: r.id, start: r.start, end: r.end, status: r.status, reason: full ? r.reason : '', extra: full ? JSON.parse(r.extra) : [] })))
   })

@@ -54,7 +54,7 @@ export type Boot = {
 export type WsData = Workspace & {
   storage: { kind: 'supabase' | 'mongodb' | null; required: boolean; failing: boolean }
   pages: Page[]; roles: Role[]; collections: Collection[]; teams: Pick<Team, 'id' | 'name' | 'color'>[]; sessionTypes: SessionType[]
-  me: Person & { roles: string[]; tokens: string[]; rank: number; maxRank: number; roleName: string; perms: Perm[]; isOwner: boolean; viewing?: string }
+  me: Person & { roles: string[]; tokens: string[]; rank: number; maxRank: number; roleName: string; perms: Perm[]; isOwner: boolean; heads: string[]; leads: boolean; viewing?: string }
 }
 export type WsContext = { ws: WsData; reload: () => Promise<void>; can: (p: Perm) => boolean; send: <T = any>(path: string, method?: string, body?: unknown) => Promise<T> }
 
@@ -80,12 +80,12 @@ export const OnlineCtx = createContext<Here[]>([])
 type Listener = { topics: string[]; load: () => void }
 const listeners = new Set<Listener>()
 const LINKS: Record<string, string[]> = {
-  activity: ['ready', 'tracker', 'widget', 'activity', 'quotas', 'leaderboard', 'stat', 'staff'], sessions: ['ready', 'widget', 'sessions', 'quotas', 'stat', 'staff'], quotas: ['ready', 'widget', 'quotas', 'staff'], notices: ['ready', 'widget', 'notices', 'quotas', 'stat', 'staff'], proposals: ['ready', 'proposals', 'staff', 'people', 'widget'], sanctions: ['ready', 'sanctions', 'staff', 'widget'], staff: ['ready', 'proposals', 'sanctions', 'widget', 'staff', 'people', 'leaderboard', 'stat'], log: ['widget', 'staff'],
-  roles: ['ready', 'widget', 'staff', 'people', 'stat', 'forms'], teams: ['widget', 'staff', 'people', 'permissions', 'forms'], access: ['widget', 'staff', 'people', 'permissions'], 'profile-fields': ['widget', 'staff'], promotion: ['ready', 'staff', 'proposals'], sync: ['ready', 'widget', 'staff', 'people', 'stat'],
+  activity: ['ready', 'tracker', 'widget', 'activity', 'quotas', 'leaderboard', 'stat', 'staff'], sessions: ['ready', 'widget', 'sessions', 'quotas', 'stat', 'staff'], quotas: ['ready', 'widget', 'quotas', 'staff'], notices: ['ready', 'widget', 'notices', 'quotas', 'stat', 'staff'], proposals: ['ready', 'proposals', 'staff', 'people', 'widget'], sanctions: ['ready', 'sanctions', 'staff', 'widget'], staff: ['departments', 'tasks', 'ready', 'proposals', 'sanctions', 'widget', 'staff', 'people', 'leaderboard', 'stat'], log: ['widget', 'staff'],
+  roles: ['departments', 'tasks', 'ready', 'widget', 'staff', 'people', 'stat', 'forms'], teams: ['departments', 'tasks', 'widget', 'staff', 'people', 'permissions', 'forms'], access: ['departments', 'tasks', 'widget', 'staff', 'people', 'permissions'], 'profile-fields': ['widget', 'staff'], promotion: ['ready', 'staff', 'proposals'], tasks: ['tasks'], courses: ['courses', 'ready', 'staff'], departments: ['departments', 'widget', 'staff', 'people', 'tasks', 'permissions'], sync: ['departments', 'tasks', 'ready', 'widget', 'staff', 'people', 'stat'],
   docs: ['docs', 'widget'], 'doc-folders': ['docs', 'doc-folders', 'widget'], forms: ['forms', 'widget'], submissions: ['submissions', 'forms', 'widget'], answers: ['answers', 'forms', 'widget'],
 }
 /** What the whole company depends on: menu, look, ranks... */
-export const STRUCTURE = ['', 'workspace', 'pages', 'nav', 'roles', 'teams', 'access', 'session-types', 'collections', 'media', 'design', 'profile-fields', 'storage', 'dialogs', 'discipline', 'promotion', '*']
+export const STRUCTURE = ['', 'workspace', 'pages', 'nav', 'roles', 'teams', 'access', 'departments', 'session-types', 'collections', 'media', 'design', 'profile-fields', 'storage', 'dialogs', 'discipline', 'promotion', '*']
 const pathTopic = (path: string) => path.split(/[/?]/)[1]
 export const refreshTopic = (topic: string) => { const hit = LINKS[topic] ?? [topic]; for (const l of listeners) if (topic === '*' || l.topics.some((x) => hit.includes(x))) l.load() }
 export const refreshAll = () => refreshTopic('*')

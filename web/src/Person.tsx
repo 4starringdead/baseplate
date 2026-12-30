@@ -1,7 +1,7 @@
 // The page of one person: who they are, what they do and what happened with them.
 import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { Link, Redirect } from 'wouter'
-import { ArrowUpRight, Building2, Cake, CalendarOff, Check, Clock, Gavel, Moon, Pencil, Plus, Shield, Sun, Trash2, TrendingUp, X } from 'lucide-react'
+import { ArrowUpRight, Building2, Cake, CalendarOff, Check, Clock, Crown, Gavel, Moon, Pencil, Plus, Shield, Sun, Trash2, TrendingUp, X } from 'lucide-react'
 import { BUILT_IN, isBuiltIn, type ProfileField } from '../../shared/profile.ts'
 import type { Person } from '../../shared/types.ts'
 import { OnlineCtx, refreshAll, useData, useWs } from './api.ts'
@@ -9,6 +9,7 @@ import { ago, clock, duration, fullDate, getLang, isoDate, monthDay, number, sho
 import { Avatar, Button, ColorField, Dialog, Empty, IconButton, ImageField, Long, Segments, Select, Skeleton, Text, Toggle, toast, zones } from './ui.tsx'
 import { Load, Who, WhoLink } from './blocks/kit.tsx'
 import type { Next } from '../../shared/promotion.ts'
+import { PassedCourses } from './Training.tsx'
 import { NextCards } from './Promotion.tsx'
 import { ProposalForm, ProposalItem, SanctionForm, SanctionsTab, type Proposal } from './Discipline.tsx'
 import { MarkControl, MarkNote, type QuotaPerson } from './Marks.tsx'
@@ -22,7 +23,7 @@ import { NoticeForm } from './blocks/work.tsx'
 
 type Detail = ProfileField & { value?: any; canEdit: boolean }
 type Full = Person & {
-  role: string; roleId: string; rank: number; teams: { name: string; color: string }[]; canAssign: boolean; away: boolean; about: string; cover: string; coverImage: string
+  role: string; roleId: string; rank: number; teams: { name: string; color: string; head?: boolean }[]; leads?: boolean; canAssign: boolean; away: boolean; about: string; cover: string; coverImage: string
   fields: Detail[]; manager: Person | null; reports: Person[]; minutes: number | null; lastSeen: number | null; canEdit: boolean; canRank: boolean; maxRank: number; canSanction: boolean; canPropose: boolean; sanctions: boolean; suspended: number
 }
 export const fieldName = (f: ProfileField) => f.name || (isBuiltIn(f.kind) ? t(BUILT_IN[f.kind]) : '')
@@ -56,7 +57,7 @@ export function PersonPage({ id, tab }: { id: number; tab: string }) {
       <div className="person-id">
         <span className={here.some((x) => x.id === id) ? 'person-face live' : 'person-face'}><Avatar p={p} size={112} /></span>
         <div className="person-name"><h1>{p.displayName}</h1><p>@{p.username}</p>
-          <div className="row wrap tags">{p.role && <span className="tag rank">{p.role}</span>}{p.teams.map((g) => <span key={g.name} className="tag team"><i className="dot" style={{ background: g.color }} />{g.name}</span>)}
+          <div className="row wrap tags">{p.role && <span className="tag rank">{p.role}</span>}{p.teams.map((g) => <span key={g.name} className="tag team"><i className="dot" style={{ background: g.color }} />{g.name}{g.head && <Crown size={13} aria-label={t('Head')} />}</span>)}
             {here.some((x) => x.id === id) && <span className="tag approved">{t('Online')}</span>}{p.away && <span className="tag pending">{t('Away')}</span>}{p.suspended > 0 && <span className="tag denied">{t('Suspended until {date}', { date: shortDate(p.suspended) })}</span>}{isToday(p.fields.find((f) => f.kind === 'birthday')?.value) && <span className="tag praise"><Cake size={14} aria-hidden /> {t('Birthday today')}</span>}</div></div>
         <div className="row wrap person-actions">{p.canRank && <Button small onClick={() => setRank(true)}><Shield size={16} />{t('Change rank')}</Button>}{p.canPropose && !p.canRank && !ws.me.viewing && <Button small onClick={() => setForm('propose')}><TrendingUp size={16} />{t('Propose a rank')}</Button>}{p.canAssign && !ws.me.viewing && <Button small onClick={() => setForm('departments')}><Building2 size={16} />{t('Departments')}</Button>}{p.canSanction && !ws.me.viewing && <Button small onClick={() => setForm('sanction')}><Gavel size={16} />{t('Sanction')}</Button>}{p.canEdit && !ws.me.viewing && <Button small onClick={() => setEdit(true)}><Pencil size={16} />{self ? t('Edit my page') : t('Edit')}</Button>}
           <a className="btn soft small" href={`https://www.roblox.com/users/${p.id}/profile`} target="_blank" rel="noopener noreferrer">{t('Open in Roblox')}<ArrowUpRight size={16} aria-hidden /></a></div>
@@ -94,9 +95,9 @@ function Details({ p, onEdit }: { p: Full; onEdit: () => void }) {
     if (f.kind === 'link') return <a href={v} target="_blank" rel="noopener noreferrer">{String(v).replace(/^https?:\/\/(www\.)?/, '').slice(0, 60)}</a>
     return f.kind === 'select' ? <span className="tag">{v}</span> : <span className="lines">{v}</span>
   }
-  return <div className={line || goals ? 'person-two' : ''}>
+  return <div className="person-two">
     <Card><dl className="person-list">{p.fields.map((f) => { const v = show(f); return <div key={f.id}><dt>{fieldName(f)}</dt><dd>{v ?? (f.canEdit ? <button type="button" className="fill-in" onClick={onEdit}><Plus size={15} aria-hidden />{t('Add')}<span className="sr">{fieldName(f)}</span></button> : <span className="muted">{f.kind === 'teams' ? t('None') : t('Not set')}</span>)}</dd></div> })}</dl></Card>
-    {(!!line || goals) && <div className="person-stack">{goals && <NextCards id={p.id} self={self} name={p.displayName} list={next!.list} canSet={next!.canSet} />}{!!line && <Card title={t('Chain of command')}><ol className="chain">{p.manager && <li><WhoLink p={p.manager} size={40} /></li>}<li className="me"><Who p={p} size={40} sub={p.role} /></li>{p.reports.map((x) => <li key={x.id} className="under"><WhoLink p={x} size={32} /></li>)}</ol></Card>}</div>}
+    <div className="person-stack">{goals && <NextCards id={p.id} self={self} name={p.displayName} list={next!.list} canSet={next!.canSet} />}{!!line && <Card title={t('Chain of command')}><ol className="chain">{p.manager && <li><WhoLink p={p.manager} size={40} /></li>}<li className="me"><Who p={p} size={40} sub={p.role} /></li>{p.reports.map((x) => <li key={x.id} className="under"><WhoLink p={x} size={32} /></li>)}</ol></Card>}<PassedCourses id={p.id} /></div>
   </div>
 }
 
@@ -179,7 +180,7 @@ function TimeOff({ p }: { p: Full }) {
   const label: Record<string, string> = { pending: t('Pending'), approved: t('Approved'), denied: t('Denied') }, days = (n: Notice) => Math.round((Date.parse(n.end) - Date.parse(n.start)) / 86400_000) + 1
   const act = (id: string, status: string) => send(`/notices/${id}`, 'PATCH', { status }).then(() => { refreshAll(); toast(label[status]) })
   return <Card title={t('Time off')} action={self && can('notices.request') && <Button small onClick={() => set(true)}><Plus size={16} />{t('Request time off')}</Button>}><Load from={data}>{(d) => d.length ? <ul className="log">{d.map((n) => <li key={n.id} className={n.end < today ? 'past' : ''}><CalendarOff size={19} aria-hidden /><div><b>{n.start === n.end ? isoDate(n.start) : `${isoDate(n.start)} – ${isoDate(n.end)}`}</b><small>{days(n) === 1 ? t('1 day') : t('{n} days', { n: days(n) })}{n.start <= today && n.end >= today && n.status === 'approved' && `, ${t('now')}`}</small>{n.reason && <span>{n.reason}</span>}<Extras x={n.extra} /></div>
-    {n.status === 'pending' && !self && can('notices.manage') ? <div className="row"><Button small onClick={() => act(n.id, 'approved')}><Check size={16} />{t('Approve')}</Button><IconButton label={t('Deny')} onClick={() => act(n.id, 'denied').catch((e) => toast(e.message, true))}><X size={16} /></IconButton></div> : <span className={`tag ${n.status}`}>{label[n.status]}</span>}</li>)}</ul> : <p className="muted">{self ? t("You haven't asked for time off.") : t('No time off.')}</p>}</Load>
+    {n.status === 'pending' && !self && (can('notices.manage') || p.leads) ? <div className="row"><Button small onClick={() => act(n.id, 'approved')}><Check size={16} />{t('Approve')}</Button><IconButton label={t('Deny')} onClick={() => act(n.id, 'denied').catch((e) => toast(e.message, true))}><X size={16} /></IconButton></div> : <span className={`tag ${n.status}`}>{label[n.status]}</span>}</li>)}</ul> : <p className="muted">{self ? t("You haven't asked for time off.") : t('No time off.')}</p>}</Load>
     {open && <NoticeForm onClose={() => set(false)} />}</Card>
 }
 

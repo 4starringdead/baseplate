@@ -11,14 +11,14 @@ import type { Found } from './Outside.tsx'
 import { samples } from './sample.ts'
 import { Button, Dialog, Empty, IconButton, Select, Text, Toggle, toast } from './ui.tsx'
 
-const NAMES = (): Record<Item['key'], string> => ({ minutes: t('Time played'), days: t('Time in the rank'), hosted: t('Sessions hosted'), attended: t('Sessions attended'), quotas: t('Quotas met in a row'), clean: t('No active sanctions'), form: t('Form') })
+const NAMES = (): Record<Item['key'], string> => ({ minutes: t('Time played'), days: t('Time in the rank'), hosted: t('Sessions hosted'), attended: t('Sessions attended'), quotas: t('Quotas met in a row'), clean: t('No active sanctions'), form: t('Form'), courses: t('Courses passed') })
 const days = (n: number) => (n === 1 ? t('1 day') : t('{n} days', { n: number(n) }))
 const amount = (k: Item['key'], n: number) => (k === 'minutes' ? duration(n) : k === 'days' ? days(n) : number(n))
 const name = (x: Item) => (x.key === 'form' ? t('“{name}” accepted', { name: x.name ?? '' }) : NAMES()[x.key])
 
 /** Every requirement, with a tick on the ones that are met. */
 export function Checks({ list }: { list: Item[] }) {
-  return <ul className="needs">{list.map((x) => <li key={x.key} className={x.met ? 'met' : ''}>{x.met ? <Check size={16} aria-label={t('Met')} /> : <Circle size={16} aria-label={t('Not met yet')} />}<span>{name(x)}</span>
+  return <ul className="needs">{list.map((x) => <li key={x.key} className={x.met ? 'met' : ''}>{x.met ? <Check size={16} aria-label={t('Met')} /> : <Circle size={16} aria-label={t('Not met yet')} />}<span>{name(x)}{x.key === 'courses' && x.name && <small className="left">{t('Missing: {list}', { list: x.name })}</small>}</span>
     {x.key !== 'clean' && x.key !== 'form' && <small>{x.met ? amount(x.key, x.target) : t('{done} of {target}', { done: amount(x.key, x.value), target: amount(x.key, x.target) })}</small>}</li>)}</ul>
 }
 const met = (n: Pick<Next, 'checks'>) => n.checks.filter((x) => x.met).length
@@ -53,7 +53,7 @@ export function ReadyBlock({ block }: BlockProps) {
 }
 
 export function PromotionSettings({ Save }: { Save: (p: { dirty: boolean; onSave: () => Promise<unknown>; onReset: () => void }) => React.ReactNode }) {
-  const { ws, send, reload } = useWs(), saved = JSON.stringify(ws.promotion), [v, set] = useState<Promotion>(ws.promotion), forms = useData<{ id: string; name: string }[]>('/forms')
+  const { ws, send, reload } = useWs(), saved = JSON.stringify(ws.promotion), [v, set] = useState<Promotion>(ws.promotion), forms = useData<{ id: string; name: string }[]>('/forms'), courses = useData<{ id: string; name: string }[]>('/courses/names').data ?? []
   useEffect(() => set(ws.promotion), [saved])
   // From the highest to the lowest. Nobody goes up to the lowest one or to owner.
   const roles = ws.roles.filter((r) => r.rank > 0).sort((a, b) => b.rank - a.rank), change = (id: string, x: Partial<Requirement>) => set({ ...v, [id]: { ...v[id], ...x } }), n = (x: string | number) => Math.max(0, Math.round(+x || 0))
@@ -66,6 +66,7 @@ export function PromotionSettings({ Save }: { Save: (p: { dirty: boolean; onSave
           <Text label={t('Sessions hosted')} type="number" min={0} max={1000} value={q.hosted} onChange={(x) => change(r.id, { hosted: n(x) })} /><Text label={t('Sessions attended')} type="number" min={0} max={1000} value={q.attended} onChange={(x) => change(r.id, { attended: n(x) })} /></div>
         <small className="muted">{t('With 0 it is not asked. Quotas in a row are finished weeks or months with everything met, and time off does not count against anyone.')}</small>
         {(!!forms.data?.length || q.form) && <Select label={t('Form that has to be accepted')} value={q.form} onChange={(form) => change(r.id, { form })} options={[['', t('None')], ...(forms.data ?? []).map((f): [string, string] => [f.id, f.name])]} />}
+        {courses.length > 0 && <fieldset className="field"><legend>{t('Courses they need')}</legend><div className="chips">{courses.map((x) => { const on = !!q.courses?.includes(x.id); return <button type="button" key={x.id} aria-pressed={on} onClick={() => change(r.id, { courses: on ? q.courses!.filter((y) => y !== x.id) : [...(q.courses ?? []), x.id] })}>{x.name}</button> })}</div></fieldset>}
         <Toggle label={t('No active sanctions')} value={q.clean} onChange={(clean) => change(r.id, { clean })} />
         <Toggle label={t('Nobody can propose them until everything is met')} value={q.strict} onChange={(strict) => change(r.id, { strict })} />{asksNothing(q) && <small className="error">{t('This rank still asks for nothing, so it will not be saved.')}</small>}</section> })}
     <Save dirty={JSON.stringify(v) !== saved} onReset={() => set(ws.promotion)} onSave={async () => { await send('/promotion', 'PUT', { promotion: v }); await reload() }} /></>

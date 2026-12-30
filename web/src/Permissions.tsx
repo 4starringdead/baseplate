@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'wouter'
-import { Ban, Check, Eye, Minus, Pencil, Plus, X } from 'lucide-react'
+import { Crown, Ban, Check, Eye, Minus, Pencil, Plus, X } from 'lucide-react'
 import { PERM_PRESETS, PERMS, type Limits, type Perm, type Person, type Role, type Team } from '../../shared/types.ts'
 import { refreshAll, setViewAs, useWs } from './api.ts'
 import { number, t } from './i18n.ts'
@@ -53,7 +53,7 @@ function Ranks() {
 }
 
 // ---------- Teams and people ----------
-type FullTeam = Omit<Team, 'people'> & { people: { id: number; until?: string; person?: Person }[] }
+type FullTeam = Omit<Team, 'people'> & { people: { id: number; until?: string; head?: boolean; person?: Person }[] }
 type Data = { teams: FullTeam[]; rules: { userId: number; allow: Perm[]; deny: Perm[]; person?: Person }[] }
 function usePermissions() {
   const { send, ws } = useWs(), [data, set] = useState<Data | null>(null)
@@ -84,11 +84,11 @@ function TeamForm({ start, onClose, done }: { start: FullTeam; onClose: () => vo
     <Text label={t('Name')} value={v.name} maxLength={40} placeholder={t('Human Resources')} onChange={(name) => set({ ...v, name })} /><ColorField label={t('Color')} value={v.color} onChange={(color) => set({ ...v, color })} />
     <fieldset className="field"><legend>{t('Whole ranks')}</legend><div className="chips">{ws.roles.map((r) => <button type="button" key={r.id} aria-pressed={v.roles.includes(r.id)} onClick={() => set({ ...v, roles: v.roles.includes(r.id) ? v.roles.filter((x) => x !== r.id) : [...v.roles, r.id] })}>{r.name}</button>)}</div></fieldset>
     <fieldset className="field"><legend>{t('People')}</legend><FindPerson skip={v.people.map((p) => p.id)} onPick={(p) => { if (!v.people.some((x) => x.id === p.id)) set({ ...v, people: [...v.people, { id: p.id, person: p }] }) }} />
-      {v.people.length > 0 && <ul className="log">{v.people.map((p) => <li key={p.id}><div>{p.person ? <Who p={p.person} size={30} /> : p.id}</div><label className="until">{t('Until')}<input type="date" value={p.until ?? ''} onChange={(e) => set({ ...v, people: v.people.map((x) => (x.id === p.id ? { ...x, until: e.target.value || undefined } : x)) })} /></label><IconButton label={t('Remove')} onClick={() => set({ ...v, people: v.people.filter((x) => x.id !== p.id) })}><X size={16} /></IconButton></li>)}</ul>}
-      <small>{t('Leave the date empty if it does not end. Whoever leaves the Roblox group loses access on their own.')}</small></fieldset>
+      {v.people.length > 0 && <ul className="log">{v.people.map((p) => <li key={p.id}><div>{p.person ? <Who p={p.person} size={30} /> : p.id}</div><button type="button" className="head-toggle" aria-pressed={!!p.head} onClick={() => set({ ...v, people: v.people.map((x) => (x.id === p.id ? { ...x, head: !x.head } : x)) })}><Crown size={14} aria-hidden />{t('Head')}</button><label className="until">{t('Until')}<input type="date" value={p.until ?? ''} onChange={(e) => set({ ...v, people: v.people.map((x) => (x.id === p.id ? { ...x, until: e.target.value || undefined } : x)) })} /></label><IconButton label={t('Remove')} onClick={() => set({ ...v, people: v.people.filter((x) => x.id !== p.id) })}><X size={16} /></IconButton></li>)}</ul>}
+      <small>{t('The head adds and takes out people, gives them tasks, approves their time off, proposes them for a rank and marks their quotas.')} {t('Leave the date empty if it does not end. Whoever leaves the Roblox group loses access on their own.')}</small></fieldset>
     <h2 className="small-title">{t('What they can do')}</h2><PermList value={v.perms} onChange={(perms) => set({ ...v, perms })} limits={v.limits} setLimits={(limits) => set({ ...v, limits })} />
     <div className="row between">{start.id ? <Button kind="danger" onClick={async () => { if (!(await ask(t('Delete this department? Its people keep the permissions of their rank.')))) return; await send(`/teams/${start.id}`, 'DELETE'); await reload(); await done() }}>{t('Delete department')}</Button> : <span />}
-      <Button kind="main" onClick={async () => { await send(start.id ? `/teams/${start.id}` : '/teams', start.id ? 'PUT' : 'POST', { ...v, people: v.people.map(({ id, until }) => ({ id, until })) }); await reload(); await done(); toast(t('Saved')) }}>{t('Save department')}</Button></div>
+      <Button kind="main" onClick={async () => { await send(start.id ? `/teams/${start.id}` : '/teams', start.id ? 'PUT' : 'POST', { ...v, people: v.people.map(({ id, until, head }) => ({ id, until, head })) }); await reload(); await done(); toast(t('Saved')) }}>{t('Save department')}</Button></div>
   </Dialog>
 }
 

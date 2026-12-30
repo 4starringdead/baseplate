@@ -8,9 +8,12 @@ The full manual is in [`docs/site`](docs/site/index.html): open it in a browser,
 
 When you create a company, a wizard asks for your group, your look and the sections you want, and then opens each section on a canvas. Drag, resize and overlap blocks, write your own texts, add images. Change it again whenever you like.
 
-- **Sections**: home, wall, activity, quotas, time off, sessions, staff, docs, policies, alliances, recommendations, and any you invent
+- **Sections**: home, wall, activity, quotas, time off, sessions, staff, docs, tasks, training, policies, alliances, recommendations, and any you invent
 - **A real editor**: layers, multi-select, align and distribute, an adjustable snap in studs (0 moves freely), zoom, copy style, lock and hide, a phone view with its own order, and earlier versions of every canvas
 - **Promotions and sanctions**: requirements for each rank (hours, days, quotas, sessions, forms, no sanctions), a list of who is ready, proposals that someone else decides, and points, limits, suspensions and answers for sanctions
+- **Training**: courses with lessons, videos, an exam that corrects itself and a practical part someone signs off, that can be asked for to go up
+- **Tasks** on a list or a board, for people or for a whole department, with dates, steps and reminders
+- **Departments** that add permissions, with heads who look after their own people
 - **Quotas of every kind**: minutes, sessions, or marked by hand by each line manager
 - **Small forms, your way**: change the texts, colors, frame, order and options of the everyday windows, put images that stick out of them, and add your own questions
 - **Live**: posts, sign-ups and approvals appear at once, with who is here now, reactions, notifications and a warning when two people edit the same canvas

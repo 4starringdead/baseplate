@@ -701,3 +701,67 @@ test('requirements to go up: who meets them, who does not, and who can see it', 
   const since = get('SELECT * FROM rank_since WHERE user_id=30')!; assert.equal(since.role_id, '2'); assert.ok(Date.now() - since.at < 5000); assert.equal(since.sure, 1)
   USERS[30].role = 2; await boss.req('PUT', w + '/roles', { perms: { 1: [] } }); run("UPDATE workspaces SET promotion='{}'"); run('DELETE FROM sanctions'); run('DELETE FROM proposals'); run('DELETE FROM quotas'); run("DELETE FROM activity WHERE id LIKE 'play%'")
 })
+const reset = () => { for (const x of ['sanctions', 'proposals', 'notices', 'notifications', 'person_info', 'person_rules', 'teams', 'tasks', 'courses']) run(`DELETE FROM ${x}`); run('UPDATE members SET roles=? WHERE user_id=30', '["2"]'); run('UPDATE members SET roles=? WHERE user_id=20', '["3"]'); USERS[30].role = 2; USERS[20].role = 3 }
+test('whoever runs a department looks after its people, and only them', async () => {
+  const { PERM_PRESETS } = await import('../shared/types.ts'); reset()
+  await boss.req('PUT', w + '/roles', { perms: { 1: ['access'], 2: PERM_PRESETS.staff, 3: PERM_PRESETS.staff } }); await new Promise((r) => setTimeout(r, 150))
+  const id = (await boss.req('POST', w + '/teams', { name: 'Security', color: '#112233', perms: ['access'], roles: [], people: [{ id: 20 }] })).data.id, dep = async (b: Browser) => (await b.req('GET', w + '/departments')).data.find((x: any) => x.id === id), add = (b: Browser, x: number) => b.req('POST', `${w}/departments/${id}/people`, { id: x })
+  assert.equal((await dep(mia)).canManage, false); assert.equal((await add(mia, 30)).status, 403, 'being in it is not running it')
+  assert.equal((await mia.req('GET', w + '/staff/30/activity')).status, 403); assert.equal((await mia.req('GET', w + '/notices?view=review')).status, 403)
+  await boss.req('PUT', w + '/teams/' + id, { name: 'Security', color: '#112233', perms: ['access'], roles: [], people: [{ id: 20, head: true }] })
+  assert.ok((await mia.req('GET', w + '/notifications')).data.some((x: any) => x.kind === 'department-head')); assert.equal((await mia.req('GET', w)).data.me.leads, true)
+  assert.equal((await add(mia, 10)).status, 403, 'not someone above'); assert.equal((await add(mia, 20)).status, 409); assert.equal((await add(leo, 40)).status, 403)
+  assert.equal((await mia.req('GET', w + '/staff/30/activity')).status, 403, 'not their person yet')
+  assert.equal((await add(mia, 30)).status, 200); assert.equal((await dep(leo)).people.length, 2)
+  assert.equal((await mia.req('GET', w + '/staff/30/activity')).status, 200); assert.equal((await mia.req('GET', w + '/staff/30')).data.leads, true); assert.equal((await mia.req('GET', w + '/staff/40/activity')).status, 403)
+  // Time off: they see and decide on the one of their people.
+  const day = new Date(Date.now() + 5 * 86400_000).toISOString().slice(0, 10)
+  await leo.req('POST', w + '/notices', { start: day, end: day, reason: 'Trip' }); await guest.req('POST', w + '/notices', { start: day, end: day, reason: 'x' }); run("INSERT INTO notices(id,wid,user_id,start,end,reason,at) VALUES('other',?,10,?,?,'Private',1)", w.slice(3), day, day)
+  const asks = (await mia.req('GET', w + '/notices?view=review')).data; assert.deepEqual(asks.map((x: any) => [x.person.id, x.reason]), [[30, 'Trip']])
+  assert.equal((await mia.req('PATCH', w + '/notices/other', { status: 'approved' })).status, 403); assert.equal((await mia.req('PATCH', w + '/notices/' + asks[0].id, { status: 'approved' })).status, 200)
+  // They can propose, and not name other heads or change what the department can do.
+  assert.equal((await mia.req('POST', w + '/staff/30/proposals', { roleId: '1', reason: 'x' })).status, 200); assert.equal((await mia.req('PUT', w + '/teams/' + id, { name: 'x' })).status, 403)
+  // Assigning departments from a person keeps who runs them.
+  await boss.req('PUT', w + '/access/20/departments', { list: [{ id, until: day }] }); assert.equal((await dep(boss)).people.find((x: any) => x.id === 20).head, true)
+  assert.equal((await mia.req('DELETE', `${w}/departments/${id}/people/20`)).status, 403); assert.equal((await mia.req('DELETE', `${w}/departments/${id}/people/30`)).status, 200); assert.equal((await mia.req('GET', w + '/staff/30/activity')).status, 403)
+  // A department that can do more than its head can give stays out of their hands.
+  run('UPDATE teams SET perms=? WHERE id=?', '["access","staff.rank"]', id); run('UPDATE teams SET limits=? WHERE id=?', '{"rank":"3"}', id); assert.equal((await add(mia, 30)).status, 403)
+  run('DELETE FROM teams')
+})
+test('tasks: who can give them, see them, take them and finish them', async () => {
+  reset(); const make = (b: Browser, x: object) => b.req('POST', w + '/tasks', { title: 'Do it', ...x }), list = async (b: Browser) => (await b.req('GET', w + '/tasks')).data, one = async (b: Browser, id: string) => (await list(b)).find((x: any) => x.id === id)
+  assert.equal((await make(leo, { people: [30] })).status, 200, 'anyone can write their own'); assert.equal((await make(leo, { people: [20] })).status, 403); assert.equal((await make(leo, { people: [] })).status, 400)
+  assert.equal((await list(mia)).length, 0, 'the ones of others are not seen'); assert.equal((await list(boss)).length, 1)
+  const id = (await make(boss, { people: [30], due: '2026-01-01', steps: [{ text: 'One' }, { text: 'Two' }] })).data.id
+  assert.ok((await leo.req('GET', w + '/notifications')).data.some((x: any) => x.kind === 'task' && x.link === 'task:' + id))
+  const put = (b: Browser, v: object, t = id) => b.req('PATCH', w + '/tasks/' + t, v)
+  assert.equal((await put(mia, { status: 'done' })).status, 404); assert.equal((await put(leo, { step: { i: 0, text: 'One', done: true } })).status, 200); assert.equal((await put(leo, { step: { i: 0, text: 'Other', done: true } })).status, 409)
+  assert.equal((await leo.req('PUT', w + '/tasks/' + id, { title: 'Mine now', people: [30] })).status, 403); assert.equal((await leo.req('DELETE', w + '/tasks/' + id)).status, 403)
+  const { remindTasks } = await import('../server/tasks.ts'); remindTasks(); remindTasks(); assert.equal((await leo.req('GET', w + '/notifications')).data.filter((x: any) => x.kind === 'task-due').length, 1, 'only once')
+  assert.equal((await put(leo, { status: 'done' })).status, 200); assert.ok((await boss.req('GET', w + '/notifications')).data.some((x: any) => x.kind === 'task-done')); assert.equal((await one(leo, id)).steps[0].done, true)
+  // For a whole department: the first one takes it.
+  run('INSERT INTO teams(id,wid,name,color,perms,roles,people) VALUES(?,?,?,?,?,?,?)', 'dep', w.slice(3), 'Dep', '#112233', '["access"]', '[]', '[{"id":20,"head":true},{"id":30}]')
+  const all = (await make(mia, { teamId: 'dep', people: [] })).data.id; assert.ok(all); assert.equal((await make(leo, { teamId: 'dep', people: [30] })).status, 403)
+  assert.equal((await one(leo, all)).canTake, true); assert.equal((await one(guest, all)), undefined); assert.equal((await put(guest, { take: true }, all)).status, 404); assert.equal((await put(leo, { take: true }, all)).status, 200); assert.equal((await put(mia, { take: true }, all)).status, 409)
+  assert.equal((await make(mia, { people: [30] })).status, 200, 'whoever runs it gives tasks to its people'); assert.equal((await make(mia, { people: [10] })).status, 403)
+  run('DELETE FROM tasks'); run('DELETE FROM teams')
+})
+test('courses: lessons, an exam that keeps its answers, and the practical part', async () => {
+  reset(); const course = { name: 'Security', color: '#112233', open: true, roles: ['2'], practical: true, lessons: [{ id: 'a', title: 'One', body: 'x' }, { id: 'b', title: 'Two', body: 'y' }], exam: { pass: 60, wait: 2, questions: [{ id: 'q', text: 'Q', options: ['no', 'yes'], right: 1 }, { id: 'r', text: 'R', options: ['yes', 'no'], right: 0 }] } }
+  assert.equal((await leo.req('POST', w + '/courses', course)).status, 403); const id = (await boss.req('POST', w + '/courses', course)).data.id, at = w + '/courses/' + id; assert.ok(id)
+  assert.equal((await guest.req('GET', at)).status, 404, 'not for their rank'); assert.equal((await guest.req('GET', w + '/courses')).data.length, 0)
+  const seen = (await leo.req('GET', at)).data; assert.ok(!JSON.stringify(seen.exam).includes('right'), 'the answers stay on the server'); assert.equal((await boss.req('GET', at)).data.exam.questions[0].right, 1)
+  const exam = (answers: unknown[]) => leo.req('POST', at + '/exam', { answers }), read = (l: string) => leo.req('POST', `${at}/lessons/${l}`, { done: true })
+  assert.equal((await exam([1, 0])).status, 400, 'lessons first'); await read('a'); assert.equal((await read('b')).data.state, 'started'); assert.equal((await read('zz')).status, 404)
+  assert.equal((await exam([1, null])).status, 400); const bad = (await exam([0, 0])).data; assert.equal(bad.score, 50); assert.equal(bad.passed, false); assert.equal((await exam([1, 0])).status, 429, 'has to wait')
+  run('UPDATE course_people SET tried_at=1'); const good = (await exam([1, 0])).data; assert.equal(good.passed, true); assert.equal(good.state, 'waiting')
+  assert.ok((await boss.req('GET', w + '/notifications')).data.some((x: any) => x.kind === 'course-waiting' && x.link === 'course:' + id))
+  // It counts to go up only once it is signed off.
+  run('UPDATE workspaces SET promotion=?', JSON.stringify({ 3: { from: ['2'], minutes: 0, days: 0, hosted: 0, attended: 0, quotas: 0, clean: false, form: '', courses: [id], strict: true } }))
+  const need = async () => (await leo.req('GET', w + '/staff/30/next')).data.list[0].checks[0]; assert.deepEqual([(await need()).met, (await need()).name], [false, 'Security'])
+  assert.equal((await leo.req('POST', at + '/people/30', { passed: true })).status, 403); assert.equal((await mia.req('GET', at)).status, 404)
+  assert.equal((await boss.req('GET', at + '/people')).data[0].state, 'waiting'); assert.equal((await boss.req('POST', at + '/people/30', { passed: true })).status, 200)
+  assert.equal((await need()).met, true); assert.equal((await leo.req('GET', w + '/staff/30/courses')).data.length, 1); assert.ok((await leo.req('GET', w + '/notifications')).data.some((x: any) => x.kind === 'course-passed'))
+  await boss.req('POST', at + '/people/30', { passed: false }); assert.equal((await need()).met, false, 'taken back')
+  run("UPDATE workspaces SET promotion='{}'"); run('DELETE FROM courses'); reset()
+})
