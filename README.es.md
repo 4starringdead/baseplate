@@ -6,7 +6,7 @@ Un dashboard de staff para grupos de Roblox que alojas tú, donde cada sección 
 
 Al crear una compañía, un asistente te pregunta por tu grupo, tu aspecto y las secciones que quieres, y después abre cada una en un lienzo. Arrastra, redimensiona y superpón bloques, escribe tus textos y añade imágenes. Puedes volver a cambiarlo cuando quieras. También puedes editar el menú, todos los colores y textos, la página de entrada, y subir tus propias fuentes e imágenes.
 
-Incluye formularios para solicitudes, exámenes y apelaciones, con página pública y revisión en equipo, y permisos por rango, por equipo y por persona.
+Incluye formularios para solicitudes, exámenes y apelaciones, con página pública y revisión en equipo, y permisos por rango, por departamento y por persona.
 
 El editor tiene capas, selección múltiple, alineación, ajuste en studs (con 0 se mueve libre), zoom, vista de móvil y versiones anteriores. Todo se actualiza al momento: quién está conectado, reacciones, notificaciones y un aviso si dos personas editan el mismo lienzo. Hay más de 45 bloques: encuestas, metas, cuentas atrás, cumpleaños, organigrama, calendario de actividad, horas con más gente, calendario de ausencias y muchos más, con una plantilla para cada sección. Cada persona tiene su página, con los datos que tú elijas, su hora local, su cadena de mando, su actividad, su historial y sus ausencias. Hay buscador con Ctrl K o ⌘K, ocho aspectos completos y diseños que puedes guardar en un archivo y compartir.
 

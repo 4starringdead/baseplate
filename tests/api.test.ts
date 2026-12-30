@@ -174,6 +174,26 @@ test('documents live in folders and can lead to another page', async () => {
   assert.equal((await mia.req('DELETE', w + '/doc-folders/' + inner)).status, 200); await mia.req('DELETE', w + '/doc-folders/' + hr)
 })
 
+test('departments are given from the page of a person', async () => {
+  const mk = async (name: string, perms: string[]) => (await boss.req('POST', w + '/teams', { name, color: '#0D69AC', perms, roles: [], people: [] })).data.id as string
+  const a = await mk('Security', ['activity.all']), b = await mk('Bosses', ['admin']), at = w + '/access/30/departments'
+  assert.equal((await leo.req('GET', w + '/leaderboard')).status, 403)
+  assert.equal((await boss.req('GET', w + '/staff/30')).data.canAssign, true); assert.equal((await leo.req('PUT', at, { list: [{ id: a }] })).status, 403)
+  assert.equal((await boss.req('PUT', at, { list: [{ id: a }] })).status, 200)
+  assert.equal((await leo.req('GET', w + '/leaderboard')).status, 200, 'its permissions are added'); assert.equal((await leo.req('GET', w)).status, 200)
+  assert.equal((await leo.req('GET', w + '/notifications')).data[0].kind, 'department-in')
+  assert.deepEqual((await boss.req('GET', w + '/staff/30')).data.teams.map((x: { name: string }) => x.name), ['Security'])
+  // Someone with permissions can only move people between departments they could have created.
+  const { PERM_PRESETS } = await import('../shared/types.ts'); await boss.req('PUT', w + '/roles', { perms: { 3: [...PERM_PRESETS.manager, 'staff.rank', 'permissions'] } })
+  assert.deepEqual((await mia.req('GET', at)).data.map((x: { name: string; on: boolean; locked: boolean }) => [x.name, x.on, x.locked]), [['Bosses', false, true], ['Security', true, false]])
+  assert.equal((await mia.req('PUT', at, { list: [{ id: a }, { id: b }] })).status, 403)
+  assert.equal((await mia.req('PUT', w + '/access/10/departments', { list: [{ id: a }] })).status, 403, 'nobody above them')
+  assert.equal((await mia.req('PUT', at, { list: [{ id: a, until: '2020-01-01' }] })).status, 200)
+  assert.equal((await leo.req('GET', w + '/leaderboard')).status, 403, 'it ends on its date')
+  await boss.req('PUT', w + '/roles', { perms: { 3: [...PERM_PRESETS.manager, 'staff.rank'] } })
+  for (const id of [a, b]) await boss.req('DELETE', w + '/teams/' + id); run('DELETE FROM notifications')
+})
+
 test('only ranks with access get in', async () => {
   assert.equal((await new Browser().req('GET', w)).status, 401)
   assert.equal((await guest.req('GET', w)).status, 403)

@@ -6,7 +6,7 @@ export const FIXED = ['username', 'userId', 'rank', 'teams'] as const
 export const WRITTEN = ['discord', 'birthday', 'timezone', 'manager', 'joined'] as const
 export type BuiltIn = (typeof FIXED)[number] | (typeof WRITTEN)[number]
 export const BUILT_IN: Record<BuiltIn, string> = {
-  username: 'Username', userId: 'Roblox ID', rank: 'Rank', teams: 'Teams', discord: 'Discord', birthday: 'Birthday', timezone: 'Time zone', manager: 'Reports to', joined: 'Joined',
+  username: 'Username', userId: 'Roblox ID', rank: 'Rank', teams: 'Departments', discord: 'Discord', birthday: 'Birthday', timezone: 'Time zone', manager: 'Reports to', joined: 'Joined',
 }
 
 export type ProfileField = {

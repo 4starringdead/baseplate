@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'wouter'
-import { AtSign, Bell as BellIcon, CalendarCheck, CalendarOff, ClipboardPen, FileText, Gavel, Star, Ticket, TrendingUp } from 'lucide-react'
+import { Building2, AtSign, Bell as BellIcon, CalendarCheck, CalendarOff, ClipboardPen, FileText, Gavel, Star, Ticket, TrendingUp } from 'lucide-react'
 import { refreshTopic, useData, useWs } from './api.ts'
 import { ago, clock, isoDate, shortDate, t } from './i18n.ts'
 import { Empty, IconButton } from './ui.tsx'
@@ -14,6 +14,8 @@ function say({ kind, data: d }: Item): [React.ReactNode, string] {
     case 'notice-yes': return [<CalendarCheck />, t('Your time off was approved, {days}', { days })]
     case 'notice-no': return [<CalendarOff />, t('Your time off was denied, {days}', { days })]
     case 'rank': return [<Star />, t('Your rank is now {rank}', { rank: d.rank })]
+    case 'department-in': return [<Building2 />, t('You are now in {name}', { name: d.name })]
+    case 'department-out': return [<Building2 />, t('You are no longer in {name}', { name: d.name })]
     case 'proposal': return [<TrendingUp />, t('{who} proposes {rank} for {name}', { who: d.who, rank: d.rank, name: d.name })]
     case 'proposal-yes': return [<TrendingUp />, t('Approved: {name} is now {rank}', { name: d.name, rank: d.rank })]
     case 'proposal-no': return [<TrendingUp />, t('Denied: {rank} for {name}', { name: d.name, rank: d.rank })]
@@ -40,7 +42,7 @@ export function Bell({ onDoc, onProposals }: { onDoc: (id: string) => void; onPr
   const toggle = () => { set(!open); if (open && fresh && !ws.me.viewing) send('/notifications/seen', 'POST').then(() => refreshTopic('notifications')) }
   useEffect(() => { if (open || !fresh || !box.current?.dataset.was) return; send('/notifications/seen', 'POST').then(() => refreshTopic('notifications'), () => {}); delete box.current.dataset.was }, [open])
   useEffect(() => { if (open && box.current) box.current.dataset.was = '1' }, [open])
-  const follow = (x: Item) => { set(false); const [kind, id] = x.link.split(':'); if (kind === 'doc') onDoc(id); else if (kind === 'proposals') onProposals(); else if (kind === 'person') go(`/c/${ws.id}/people/${id}`); else if (kind === 'form') go(`/c/${ws.id}/forms/${id}/answers`); else if (kind === 'apply') window.open(`/f/${ws.id}/${id}`); else if (x.kind === 'rank') go(`/c/${ws.id}/people/${ws.me.id}/history`); else { const want = { mention: 'wall', notice: 'notices', 'notice-yes': 'notices', 'notice-no': 'notices', claim: 'sessions' }[x.kind], p = ws.pages.find((y) => y.template === want); if (p) go(`/c/${ws.id}/${p.slug}`) } }
+  const follow = (x: Item) => { set(false); const [kind, id] = x.link.split(':'); if (kind === 'doc') onDoc(id); else if (kind === 'proposals') onProposals(); else if (kind === 'person') go(`/c/${ws.id}/people/${id}`); else if (kind === 'form') go(`/c/${ws.id}/forms/${id}/answers`); else if (kind === 'apply') window.open(`/f/${ws.id}/${id}`); else if (x.kind === 'rank' || x.kind.startsWith('department')) go(`/c/${ws.id}/people/${ws.me.id}${x.kind === 'rank' ? '/history' : ''}`); else { const want = { mention: 'wall', notice: 'notices', 'notice-yes': 'notices', 'notice-no': 'notices', claim: 'sessions' }[x.kind], p = ws.pages.find((y) => y.template === want); if (p) go(`/c/${ws.id}/${p.slug}`) } }
   return <div className="bell" ref={box}><IconButton label={fresh ? t('Notifications, {n} new', { n: fresh }) : t('Notifications')} aria-expanded={open} onClick={toggle}><BellIcon size={19} />{fresh > 0 && <span className="count">{fresh > 9 ? '9+' : fresh}</span>}</IconButton>
     {open && <div className="popover notices-pop"><h3>{t('Notifications')}</h3>{data.data?.length ? <ul>{data.data.map((x) => { const [icon, text] = say(x); return <li key={x.id}><button type="button" className={x.seen ? '' : 'fresh'} onClick={() => follow(x)}>{icon}<span>{text}<small>{ago(x.at)}</small></span></button></li> })}</ul> : <Empty>{t('You are up to date.')}</Empty>}</div>}</div>
 }

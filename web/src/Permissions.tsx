@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'wouter'
 import { Ban, Check, Eye, Minus, Pencil, Plus, X } from 'lucide-react'
 import { PERM_PRESETS, PERMS, type Limits, type Perm, type Person, type Role, type Team } from '../../shared/types.ts'
-import { setViewAs, useWs } from './api.ts'
+import { refreshAll, setViewAs, useWs } from './api.ts'
 import { number, t } from './i18n.ts'
 import { ask, Avatar, Button, ColorField, Dialog, Empty, IconButton, Loading, Select, Segments, Text, Toggle, toast } from './ui.tsx'
 import { Who } from './blocks/kit.tsx'
@@ -30,7 +31,7 @@ function PermList({ value, onChange, limits, setLimits }: { value: Perm[]; onCha
 
 export function Permissions() {
   const [tab, set] = useState('ranks')
-  return <><Segments label={t('Give permissions to')} value={tab} onChange={set} options={[['ranks', t('Ranks')], ['teams', t('Teams')], ['people', t('People')]]} />{tab === 'ranks' ? <Ranks /> : tab === 'teams' ? <Teams /> : <People />}<Preview /></>
+  return <><Segments label={t('Give permissions to')} value={tab} onChange={set} options={[['ranks', t('Ranks')], ['people', t('People')]]} />{tab === 'ranks' ? <Ranks /> : <People />}<Preview /></>
 }
 
 // ---------- Ranks: every permission in one table ----------
@@ -70,24 +71,43 @@ function FindPerson({ onPick, skip = [] }: { onPick: (p: Person) => void; skip?:
     {found.length > 0 && <ul className="docs">{found.map((p) => <li key={p.id}><button type="button" onClick={() => { onPick(p); setQ('') }}><Who p={p} size={30} /></button></li>)}</ul>}</div>
 }
 
-function Teams() {
+export function Departments() {
   const { ws } = useWs(), { data, load } = usePermissions(), [edit, set] = useState<FullTeam | null>(null)
-  return <><p className="muted">{t('A team gathers people of different ranks, like Human Resources or Events. Everyone in it gets its permissions on top of the ones from their rank.')}</p>
-    {!data ? <Loading /> : data.teams.length ? <ul className="roles">{data.teams.map((g) => <li key={g.id}><i className="dot big" style={{ background: g.color }} /><div><b>{g.name}</b><small>{[...g.roles.map((r) => ws.roles.find((x) => x.id === r)?.name), g.people.length ? t('People: {n}', { n: g.people.length }) : ''].filter(Boolean).join(', ') || t('Nobody yet')}</small></div><span className="faces small">{g.people.slice(0, 5).map((p) => p.person && <Avatar key={p.id} p={p.person} size={28} />)}</span><Button small onClick={() => set(g)}><Pencil size={15} />{t('Edit')}</Button></li>)}</ul> : <Empty>{t('No teams yet.')}</Empty>}
-    <Button onClick={() => set({ id: '', name: '', color: '#0D69AC', perms: ['access'], limits: {}, roles: [], people: [] })}><Plus size={17} />{t('New team')}</Button>
+  return <><p className="muted">{t('A department gathers people of any rank, like Security or Human Resources. Whoever is in it gets its permissions on top of the ones from their rank.')}</p>
+    {!data ? <Loading /> : data.teams.length ? <ul className="roles">{data.teams.map((g) => <li key={g.id}><i className="dot big" style={{ background: g.color }} /><div><b>{g.name}</b><small>{[...g.roles.map((r) => ws.roles.find((x) => x.id === r)?.name), g.people.length ? t('People: {n}', { n: g.people.length }) : ''].filter(Boolean).join(', ') || t('Nobody yet')}</small></div><span className="faces small">{g.people.slice(0, 5).map((p) => p.person && <Avatar key={p.id} p={p.person} size={28} />)}</span><Button small onClick={() => set(g)}><Pencil size={15} />{t('Edit')}</Button></li>)}</ul> : <Empty>{t('No departments yet.')}</Empty>}
+    <Button onClick={() => set({ id: '', name: '', color: '#0D69AC', perms: ['access'], limits: {}, roles: [], people: [] })}><Plus size={17} />{t('New department')}</Button>
     {edit && <TeamForm start={edit} onClose={() => set(null)} done={async () => { await load(); set(null) }} />}</>
 }
 function TeamForm({ start, onClose, done }: { start: FullTeam; onClose: () => void; done: () => Promise<void> }) {
   const { ws, send, reload } = useWs(), [v, set] = useState(start)
-  return <Dialog wide title={start.id ? start.name : t('New team')} onClose={onClose}>
+  return <Dialog wide title={start.id ? start.name : t('New department')} onClose={onClose}>
     <Text label={t('Name')} value={v.name} maxLength={40} placeholder={t('Human Resources')} onChange={(name) => set({ ...v, name })} /><ColorField label={t('Color')} value={v.color} onChange={(color) => set({ ...v, color })} />
     <fieldset className="field"><legend>{t('Whole ranks')}</legend><div className="chips">{ws.roles.map((r) => <button type="button" key={r.id} aria-pressed={v.roles.includes(r.id)} onClick={() => set({ ...v, roles: v.roles.includes(r.id) ? v.roles.filter((x) => x !== r.id) : [...v.roles, r.id] })}>{r.name}</button>)}</div></fieldset>
     <fieldset className="field"><legend>{t('People')}</legend><FindPerson skip={v.people.map((p) => p.id)} onPick={(p) => { if (!v.people.some((x) => x.id === p.id)) set({ ...v, people: [...v.people, { id: p.id, person: p }] }) }} />
       {v.people.length > 0 && <ul className="log">{v.people.map((p) => <li key={p.id}><div>{p.person ? <Who p={p.person} size={30} /> : p.id}</div><label className="until">{t('Until')}<input type="date" value={p.until ?? ''} onChange={(e) => set({ ...v, people: v.people.map((x) => (x.id === p.id ? { ...x, until: e.target.value || undefined } : x)) })} /></label><IconButton label={t('Remove')} onClick={() => set({ ...v, people: v.people.filter((x) => x.id !== p.id) })}><X size={16} /></IconButton></li>)}</ul>}
       <small>{t('Leave the date empty if it does not end. Whoever leaves the Roblox group loses access on their own.')}</small></fieldset>
     <h2 className="small-title">{t('What they can do')}</h2><PermList value={v.perms} onChange={(perms) => set({ ...v, perms })} limits={v.limits} setLimits={(limits) => set({ ...v, limits })} />
-    <div className="row between">{start.id ? <Button kind="danger" onClick={async () => { if (!(await ask(t('Delete this team? Its people keep the permissions of their rank.')))) return; await send(`/teams/${start.id}`, 'DELETE'); await reload(); await done() }}>{t('Delete team')}</Button> : <span />}
-      <Button kind="main" onClick={async () => { await send(start.id ? `/teams/${start.id}` : '/teams', start.id ? 'PUT' : 'POST', { ...v, people: v.people.map(({ id, until }) => ({ id, until })) }); await reload(); await done(); toast(t('Saved')) }}>{t('Save team')}</Button></div>
+    <div className="row between">{start.id ? <Button kind="danger" onClick={async () => { if (!(await ask(t('Delete this department? Its people keep the permissions of their rank.')))) return; await send(`/teams/${start.id}`, 'DELETE'); await reload(); await done() }}>{t('Delete department')}</Button> : <span />}
+      <Button kind="main" onClick={async () => { await send(start.id ? `/teams/${start.id}` : '/teams', start.id ? 'PUT' : 'POST', { ...v, people: v.people.map(({ id, until }) => ({ id, until })) }); await reload(); await done(); toast(t('Saved')) }}>{t('Save department')}</Button></div>
+  </Dialog>
+}
+
+type Assigned = { id: string; name: string; color: string; perms: Perm[]; on: boolean; until: string; byRank: boolean; locked: boolean }
+const adds = (perms: Perm[]) => {
+  if (perms.includes('admin')) return t('It adds full control')
+  const all = perms.filter((p) => p !== 'access').map(labelOf), some = all.slice(0, 3).join(', ')
+  return all.length ? t('It adds: {list}', { list: all.length > 3 ? t('{list} and {n} more', { list: some, n: all.length - 3 }) : some }) : t('It adds no permissions')
+}
+/** Puts someone in departments, or takes them out, from their own page. */
+export function AssignDepartments({ p, onClose }: { p: Person; onClose: () => void }) {
+  const { ws, send, reload } = useWs(), [v, set] = useState<Assigned[] | null>(null), put = (id: string, x: Partial<Assigned>) => set(v!.map((d) => (d.id === id ? { ...d, ...x } : d)))
+  useEffect(() => { send<Assigned[]>(`/access/${p.id}/departments`).then(set, (e) => { toast(e.message, true); onClose() }) }, [p.id])
+  return <Dialog title={t('Departments of {name}', { name: p.displayName })} onClose={onClose}>{!v ? <Loading /> : !v.length ? <Empty action={<Link className="btn soft" href={`/c/${ws.id}/settings/departments`}>{t('Go to departments')}</Link>}>{t('There are no departments yet. Create the first one in Settings.')}</Empty> : <>
+    <p className="muted">{t('Each one adds its permissions to the ones they already have.')}</p>
+    <ul className="assign">{v.map((d) => <li key={d.id} className={d.on || d.byRank ? 'on' : ''}><label><input type="checkbox" checked={d.on || d.byRank} disabled={d.locked || d.byRank} onChange={(e) => put(d.id, { on: e.target.checked, until: '' })} /><i className="dot big" style={{ background: d.color }} /><span><b>{d.name}</b><small>{d.byRank ? t('They are in it because of their rank.') : d.locked ? t("It has permissions you can't give.") : adds(d.perms)}</small></span></label>
+      {d.on && !d.byRank && <label className="until">{t('Until')}<input type="date" value={d.until} disabled={d.locked} onChange={(e) => put(d.id, { until: e.target.value })} /></label>}</li>)}</ul>
+    <small className="muted">{t('Leave the date empty if it does not end. Whoever leaves the Roblox group loses access on their own.')}</small>
+    <div className="row end"><Button kind="main" onClick={async () => { await send(`/access/${p.id}/departments`, 'PUT', { list: v.filter((d) => d.on).map(({ id, until }) => ({ id, until })) }); await reload(); refreshAll(); toast(t('Saved')); onClose() }}>{t('Save changes')}</Button></div></>}
   </Dialog>
 }
 
@@ -103,13 +123,13 @@ function PersonAccess({ id, onClose }: { id: number; onClose: () => void }) {
   useEffect(() => { send<Access>(`/access/${id}`).then((x) => { set(x); setAllow(x.allow); setDeny(x.deny) }, (e) => { toast(e.message, true); onClose() }) }, [id])
   if (!a) return null
   const dirty = !same(allow, a.allow) || !same(deny, a.deny), blocked = deny.includes('access')
-  const from = (p: Perm) => { const s = (a.sources[p] ?? []).filter((x) => x.kind !== 'person'); return s.length ? s.map((x) => (x.kind === 'owner' ? t('Owner') : x.kind === 'team' ? t('Team {name}', { name: x.name }) : t('Rank {name}', { name: x.name }))).join(', ') : t('Not from any rank or team') }
+  const from = (p: Perm) => { const s = (a.sources[p] ?? []).filter((x) => x.kind !== 'person'); return s.length ? s.map((x) => (x.kind === 'owner' ? t('Owner') : x.kind === 'team' ? t('Department {name}', { name: x.name }) : t('Rank {name}', { name: x.name }))).join(', ') : t('Not from any rank or department') }
   const put = (p: Perm, v: string) => { setAllow(v === 'yes' ? [...allow.filter((x) => x !== p), p] : allow.filter((x) => x !== p)); setDeny(v === 'no' ? [...deny.filter((x) => x !== p), p] : deny.filter((x) => x !== p)) }
   return <Dialog wide title={a.person.displayName} onClose={onClose}>
     <div className="row between wrap"><Who p={a.person} size={48} sub={`@${a.person.username}, ${a.isOwner ? t('Owner') : a.role}`} /><span className="row wrap">{a.teams.map((x) => <span key={x.name} className="tag team"><i className="dot" style={{ background: x.color }} />{x.name}</span>)}</span>
       {a.editable && <Button small kind={blocked ? 'soft' : 'danger'} onClick={() => put('access', blocked ? '' : 'no')}><Ban size={15} />{blocked ? t('Unblock') : t('Block access')}</Button>}</div>
     {!a.editable && <p className="muted">{a.isOwner ? t('The owner can always do everything.') : t('You can only change people below you.')}</p>}
-    {blocked ? <p>{t('They can not enter, whatever their rank or teams say.')}</p> : <div className="scroll"><table className="access"><tbody>{PERMS.filter((p) => p.key !== 'access').map((p) => { const own = deny.includes(p.key) ? 'no' : allow.includes(p.key) ? 'yes' : '', base = (a.sources[p.key] ?? []).some((x) => x.kind !== 'person'), on = own === 'yes' || (own === '' && base)
+    {blocked ? <p>{t('They can not enter, whatever their rank or departments say.')}</p> : <div className="scroll"><table className="access"><tbody>{PERMS.filter((p) => p.key !== 'access').map((p) => { const own = deny.includes(p.key) ? 'no' : allow.includes(p.key) ? 'yes' : '', base = (a.sources[p.key] ?? []).some((x) => x.kind !== 'person'), on = own === 'yes' || (own === '' && base)
       return <tr key={p.key}><td>{on ? <Check size={17} className="good" aria-label={t('Yes')} /> : <Minus size={17} className="muted" aria-label={t('No')} />}</td><td>{labelOf(p.key)}<small>{from(p.key)}</small></td><td>{a.editable && g.may(p.key) && <select aria-label={labelOf(p.key)} value={own} onChange={(e) => put(p.key, e.target.value)}><option value="">{t('Same as their rank')}</option><option value="yes">{t('Always')}</option><option value="no">{t('Never')}</option></select>}</td></tr> })}</tbody></table></div>}
     {a.editable && <div className="row end"><Button kind="main" disabled={!dirty} onClick={async () => { await send(`/access/${id}`, 'PUT', { allow, deny }); await reload(); toast(t('Saved')); onClose() }}>{t('Save changes')}</Button></div>}
   </Dialog>
@@ -120,7 +140,7 @@ function Preview() {
   const { ws, can, reload, send } = useWs(), [v, set] = useState(''), [people, setPeople] = useState<Person[]>([])
   useEffect(() => { send<Person[]>('/people').then(setPeople, () => {}) }, [ws.id])
   if (!can('admin') || ws.me.viewing) return null
-  return <section className="box"><h2 className="small-title">{t('Check the result')}</h2><p>{t('Open the dashboard exactly as another rank, team or person sees it. Nothing can be changed while you look.')}</p><div className="row wrap"><select aria-label={t('See as')} value={v} onChange={(e) => set(e.target.value)} style={{ width: 'auto', flex: '1 1 220px' }}><option value="">{t('Choose who')}</option>
-    <optgroup label={t('Ranks')}>{ws.roles.filter((r) => r.perms.length).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</optgroup>{ws.teams.length > 0 && <optgroup label={t('Teams')}>{ws.teams.map((r) => <option key={r.id} value={'g:' + r.id}>{r.name}</option>)}</optgroup>}<optgroup label={t('People')}>{people.map((p) => <option key={p.id} value={'u:' + p.id}>{p.displayName}</option>)}</optgroup></select>
+  return <section className="box"><h2 className="small-title">{t('Check the result')}</h2><p>{t('Open the dashboard exactly as another rank, department or person sees it. Nothing can be changed while you look.')}</p><div className="row wrap"><select aria-label={t('See as')} value={v} onChange={(e) => set(e.target.value)} style={{ width: 'auto', flex: '1 1 220px' }}><option value="">{t('Choose who')}</option>
+    <optgroup label={t('Ranks')}>{ws.roles.filter((r) => r.perms.length).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</optgroup>{ws.teams.length > 0 && <optgroup label={t('Departments')}>{ws.teams.map((r) => <option key={r.id} value={'g:' + r.id}>{r.name}</option>)}</optgroup>}<optgroup label={t('People')}>{people.map((p) => <option key={p.id} value={'u:' + p.id}>{p.displayName}</option>)}</optgroup></select>
     <Button disabled={!v} onClick={async () => { setViewAs(v); try { await reload(); location.assign(`/c/${ws.id}`) } catch (e) { setViewAs(''); throw e } }}><Eye size={17} />{t('See as')}</Button></div></section>
 }

@@ -110,15 +110,17 @@ type Member = Person & { teams?: { name: string; color: string }[]; role: string
 export function StaffBlock({ block }: BlockProps) {
   const { ws, can } = useWs()
   const data = useData<Member[]>(can('staff.view') ? '/staff' : null, samples.staff())
-  const [q, setQ] = useState(''), [role, setRole] = useState('')
+  const [q, setQ] = useState(''), [role, setRole] = useState(''), [dep, setDep] = useState('')
   if (!can('staff.view')) return <Panel block={block} title={t('Staff')}><Empty>{t("Your rank can't see the staff list.")}</Empty></Panel>
   return (
     <Panel block={block} title={t('Staff')} action={<AddMinutesButton />}><Load from={data}>{(d) => {
-      const s = q.toLowerCase(), rows = d.filter((p) => (!role || p.role === role) && (p.username + ' ' + p.displayName).toLowerCase().includes(s))
+      const deps = [...new Set(d.flatMap((p) => p.teams?.map((g) => g.name) ?? []))].sort()
+      const s = q.toLowerCase(), rows = d.filter((p) => (!role || p.role === role) && (!dep || (dep === '-' ? !p.teams?.length : p.teams?.some((g) => g.name === dep))) && (p.username + ' ' + p.displayName).toLowerCase().includes(s))
       const tag = (p: Member) => <>{p.teams?.map((g) => <span key={g.name} className="tag team"><i className="dot" style={{ background: g.color }} />{g.name}</span>)}{p.away && <span className="tag">{t('Away')}</span>}</>
       return <>
         <div className="filters"><input type="search" aria-label={t('Search by name')} placeholder={t('Search by name')} value={q} onChange={(e) => setQ(e.target.value)} />
-          <select aria-label={t('Rank')} value={role} onChange={(e) => setRole(e.target.value)}><option value="">{t('All ranks')}</option>{[...new Set(d.map((p) => p.role))].filter(Boolean).map((r) => <option key={r}>{r}</option>)}</select></div>
+          <select aria-label={t('Rank')} value={role} onChange={(e) => setRole(e.target.value)}><option value="">{t('All ranks')}</option>{[...new Set(d.map((p) => p.role))].filter(Boolean).map((r) => <option key={r}>{r}</option>)}</select>
+          {deps.length > 0 && <select aria-label={t('Department')} value={dep} onChange={(e) => setDep(e.target.value)}><option value="">{t('All departments')}</option>{deps.map((n) => <option key={n}>{n}</option>)}<option value="-">{t('In no department')}</option></select>}</div>
         {!rows.length ? <Empty>{t('Nobody matches.')}</Empty> : block.props.view === 'cards'
           ? <div className="people">{rows.map((p) => <Link key={p.id} href={`/c/${ws.id}/people/${p.id}`}><Avatar p={p} size={64} /><b>{p.displayName}</b><small>{p.role}</small>{tag(p)}</Link>)}</div>
           : <div className="scroll"><table><thead><tr><th>{t('Name')}</th><th>{t('Rank')}</th>{d[0]?.minutes !== null && <th className="num">{t('This week')}</th>}</tr></thead>

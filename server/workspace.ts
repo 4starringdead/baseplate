@@ -42,7 +42,7 @@ function pretend(c: Ctx, w: Workspace, me: Me, as: string): Me {
     const u = get('SELECT * FROM users WHERE id=?', Number(id)) ?? fail('That person is not in the team.', 404)
     return { ...membership(w, { id: u.id, username: u.username, displayName: u.display_name, avatar: u.avatar }, book), viewing: u.display_name }
   }
-  const nobody = -1, team = kind === 'g:' ? book.teams.find((t) => t.id === id) ?? fail('That team does not exist.', 404) : null
+  const nobody = -1, team = kind === 'g:' ? book.teams.find((t) => t.id === id) ?? fail('That department does not exist.', 404) : null
   const role = team ? book.roles.at(-1) : book.roles.find((r) => r.id === as) ?? fail('That rank does not exist.', 404)
   if (team) team.people.push({ id: nobody })
   const { sources, teams, ...access } = resolve(book, nobody, role ? [role.id] : [])

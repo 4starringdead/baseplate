@@ -1,7 +1,7 @@
 // The page of one person: who they are, what they do and what happened with them.
 import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { Link, Redirect } from 'wouter'
-import { ArrowUpRight, Cake, CalendarOff, Check, Clock, Gavel, Moon, Pencil, Plus, Shield, Sun, Trash2, TrendingUp, X } from 'lucide-react'
+import { ArrowUpRight, Building2, Cake, CalendarOff, Check, Clock, Gavel, Moon, Pencil, Plus, Shield, Sun, Trash2, TrendingUp, X } from 'lucide-react'
 import { BUILT_IN, isBuiltIn, type ProfileField } from '../../shared/profile.ts'
 import type { Person } from '../../shared/types.ts'
 import { OnlineCtx, refreshAll, useData, useWs } from './api.ts'
@@ -13,13 +13,14 @@ import { MarkControl, MarkNote, type QuotaPerson } from './Marks.tsx'
 import type { Extra } from '../../shared/mini.ts'
 import { Extras, Mini, MiniText, type MiniProps } from './Mini.tsx'
 import { AddMinutes } from './Minutes.tsx'
+import { AssignDepartments } from './Permissions.tsx'
 import { PersonSelect } from './blocks/team.tsx'
 import { NoticeForm } from './blocks/work.tsx'
 
 
 type Detail = ProfileField & { value?: any; canEdit: boolean }
 type Full = Person & {
-  role: string; roleId: string; rank: number; teams: { name: string; color: string }[]; away: boolean; about: string; cover: string; coverImage: string
+  role: string; roleId: string; rank: number; teams: { name: string; color: string }[]; canAssign: boolean; away: boolean; about: string; cover: string; coverImage: string
   fields: Detail[]; manager: Person | null; reports: Person[]; minutes: number | null; lastSeen: number | null; canEdit: boolean; canRank: boolean; maxRank: number; canSanction: boolean; canPropose: boolean; sanctions: boolean; suspended: number
 }
 export const fieldName = (f: ProfileField) => f.name || (isBuiltIn(f.kind) ? t(BUILT_IN[f.kind]) : '')
@@ -36,7 +37,7 @@ function LocalTime({ zone, far }: { zone: string; far?: boolean }) {
 }
 
 export function PersonPage({ id, tab }: { id: number; tab: string }) {
-  const { ws, can } = useWs(), data = useData<Full>(`/staff/${id}`), here = useContext(OnlineCtx), [edit, setEdit] = useState(false), [rank, setRank] = useState(false), [form, setForm] = useState<'propose' | 'sanction' | null>(null)
+  const { ws, can } = useWs(), data = useData<Full>(`/staff/${id}`), here = useContext(OnlineCtx), [edit, setEdit] = useState(false), [rank, setRank] = useState(false), [form, setForm] = useState<'propose' | 'sanction' | 'departments' | null>(null)
   const base = `/c/${ws.id}/people/${id}`, self = id === ws.me.id
   if (!data.data) return data.error ? <Empty action={<Link className="btn soft" href={`/c/${ws.id}`}>{t('Go back')}</Link>}>{data.error}</Empty> : <div className="person"><Skeleton rows={6} /></div>
   const p = data.data, zone = p.fields.find((f) => f.kind === 'timezone')?.value as string | undefined, joined = p.fields.find((f) => f.kind === 'joined')?.value as string | undefined
@@ -55,7 +56,7 @@ export function PersonPage({ id, tab }: { id: number; tab: string }) {
         <div className="person-name"><h1>{p.displayName}</h1><p>@{p.username}</p>
           <div className="row wrap tags">{p.role && <span className="tag rank">{p.role}</span>}{p.teams.map((g) => <span key={g.name} className="tag team"><i className="dot" style={{ background: g.color }} />{g.name}</span>)}
             {here.some((x) => x.id === id) && <span className="tag approved">{t('Online')}</span>}{p.away && <span className="tag pending">{t('Away')}</span>}{p.suspended > 0 && <span className="tag denied">{t('Suspended until {date}', { date: shortDate(p.suspended) })}</span>}{isToday(p.fields.find((f) => f.kind === 'birthday')?.value) && <span className="tag praise"><Cake size={14} aria-hidden /> {t('Birthday today')}</span>}</div></div>
-        <div className="row wrap person-actions">{p.canRank && <Button small onClick={() => setRank(true)}><Shield size={16} />{t('Change rank')}</Button>}{p.canPropose && !p.canRank && !ws.me.viewing && <Button small onClick={() => setForm('propose')}><TrendingUp size={16} />{t('Propose a rank')}</Button>}{p.canSanction && !ws.me.viewing && <Button small onClick={() => setForm('sanction')}><Gavel size={16} />{t('Sanction')}</Button>}{p.canEdit && !ws.me.viewing && <Button small onClick={() => setEdit(true)}><Pencil size={16} />{self ? t('Edit my page') : t('Edit')}</Button>}
+        <div className="row wrap person-actions">{p.canRank && <Button small onClick={() => setRank(true)}><Shield size={16} />{t('Change rank')}</Button>}{p.canPropose && !p.canRank && !ws.me.viewing && <Button small onClick={() => setForm('propose')}><TrendingUp size={16} />{t('Propose a rank')}</Button>}{p.canAssign && !ws.me.viewing && <Button small onClick={() => setForm('departments')}><Building2 size={16} />{t('Departments')}</Button>}{p.canSanction && !ws.me.viewing && <Button small onClick={() => setForm('sanction')}><Gavel size={16} />{t('Sanction')}</Button>}{p.canEdit && !ws.me.viewing && <Button small onClick={() => setEdit(true)}><Pencil size={16} />{self ? t('Edit my page') : t('Edit')}</Button>}
           <a className="btn soft small" href={`https://www.roblox.com/users/${p.id}/profile`} target="_blank" rel="noopener noreferrer">{t('Open in Roblox')}<ArrowUpRight size={16} aria-hidden /></a></div>
       </div>
       {p.about && <p className="person-about">{p.about}</p>}
@@ -63,7 +64,7 @@ export function PersonPage({ id, tab }: { id: number; tab: string }) {
       <nav className="person-tabs" aria-label={p.displayName}>{tabs.map(([k, l]) => <Link key={k} href={k ? `${base}/${k}` : base} replace aria-current={k === tab ? 'page' : undefined}>{l}</Link>)}</nav>
     </header>
     <div className="person-body" key={tab}>{tab === '' ? <Details p={p} onEdit={() => setEdit(true)} /> : tab === 'activity' ? <Activity p={p} /> : tab === 'history' ? <History p={p} notes={can('staff.notes')} /> : tab === 'sanctions' ? <SanctionsTab p={p} /> : <TimeOff p={p} />}</div>
-    {edit && <EditPerson p={p} onClose={() => setEdit(false)} />}{rank && <ChangeRank p={p} onClose={() => setRank(false)} onPropose={p.canPropose ? () => { setRank(false); setForm('propose') } : undefined} />}{form === 'propose' && <ProposalForm p={p} onClose={() => setForm(null)} />}{form === 'sanction' && <SanctionForm p={p} onClose={() => setForm(null)} />}
+    {edit && <EditPerson p={p} onClose={() => setEdit(false)} />}{rank && <ChangeRank p={p} onClose={() => setRank(false)} onPropose={p.canPropose ? () => { setRank(false); setForm('propose') } : undefined} />}{form === 'propose' && <ProposalForm p={p} onClose={() => setForm(null)} />}{form === 'departments' && <AssignDepartments p={p} onClose={() => setForm(null)} />}{form === 'sanction' && <SanctionForm p={p} onClose={() => setForm(null)} />}
   </div>
 }
 const Card = ({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) => <section className="person-card">{(title || action) && <header><h2>{title}</h2>{action}</header>}{children}</section>

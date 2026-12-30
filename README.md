@@ -23,7 +23,7 @@ When you create a company, a wizard asks for your group, your look and the secti
 - **Your words**: rewrite any text of the interface, and design the sign-in page
 - **Forms** for applications, exams and appeals: conditions, steps, automatic grading, a public page you design, and team review with votes, notes and a rank when accepting
 - **A page for each person**: details you choose, their local time, chain of command, twelve weeks of activity, history of notes and rank changes, and time off
-- **Permissions** by rank, by team and by person, with an end date, a ceiling for changing ranks, and a way to see the dashboard as someone else
+- **Permissions** by rank, by department and by person, with an end date, a ceiling for changing ranks, and a way to see the dashboard as someone else
 - **Several companies** in one install, in English or Spanish
 - One process and one SQLite file. No external services
 

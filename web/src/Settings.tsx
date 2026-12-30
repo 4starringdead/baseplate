@@ -15,7 +15,7 @@ import { PRESETS as PRESETS_, type Preset } from './presets.ts'
 import { Thumb } from './Canvas.tsx'
 import { ask, Button, ColorField, Dialog, Field, Fold, FontField, Fonts, IconButton, IconPicker, ImageField, Long, MaybeColor, Reorder, RolePicker, Segments, Select, Slider, Text, Toggle, toast, zones } from './ui.tsx'
 import { Load, Who } from './blocks/kit.tsx'
-import { Permissions, PRESETS } from './Permissions.tsx'
+import { Departments, Permissions, PRESETS } from './Permissions.tsx'
 import { newSection, uid } from './sections.ts'
 
 export function LookFields({ v, set, all, css }: { v: Theme; set: (t: Theme) => void; all?: boolean; css?: boolean }) {
@@ -151,7 +151,7 @@ function WhoEnters() {
     <RolesTable roles={ws.roles} v={d.v} set={d.set} may={may} />
     {out.length > 0 && <p className="muted" role="status">{t('When you save, these ranks stop entering: {list}', { list: out.map((r) => r.name).join(', ') })}</p>}
     <SaveBar dirty={d.dirty} onReset={d.reset} onSave={async () => { await send('/roles', 'PUT', { perms: d.v, limits: Object.fromEntries(ws.roles.map((r) => [r.id, r.limits])) }); await reload() }} />
-    <p className="muted">{t('Teams and single people can also be let in, or blocked, in Permissions.')} <Link href={base}>{t('Open permissions')}</Link></p></>
+    <p className="muted">{t('Departments and single people can also be let in, or blocked.')} <Link href={base}>{t('Open permissions')}</Link></p></>
 }
 
 function Types() {
@@ -254,7 +254,7 @@ export function Settings({ tab }: { tab?: string }) {
   type Tab = [string, string, boolean, (() => React.ReactNode) | string]
   const groups: [string, Tab[]][] = [
     [t('Design'), [['look', t('Look'), can('look'), Look], ['sections', t('Sections'), can('design'), Sections], ['menu', t('Menu'), can('design'), `${base}/menu-editor`], ['words', t('Texts'), can('look'), Words], ['entrance', t('Sign-in page'), ws.me.isOwner, Entrance]]],
-    [t('Team'), [['access', t('Who can enter'), can('permissions'), WhoEnters], ['permissions', t('Permissions'), can('permissions'), Permissions], ['sanctions', t('Sanctions'), can('permissions'), Sanctions], ['types', t('Session types'), can('sessions.types'), Types], ['lists', t('Lists'), can('lists'), Lists], ['profiles', t('Profiles'), can('lists'), Profiles], ['small-forms', t('Small forms'), can('forms.manage'), MiniSettings], ['forms', t('Forms'), can('forms.manage'), `${base}/forms`]]],
+    [t('Team'), [['access', t('Who can enter'), can('permissions'), WhoEnters], ['permissions', t('Permissions'), can('permissions'), Permissions], ['departments', t('Departments'), can('permissions'), Departments], ['sanctions', t('Sanctions'), can('permissions'), Sanctions], ['types', t('Session types'), can('sessions.types'), Types], ['lists', t('Lists'), can('lists'), Lists], ['profiles', t('Profiles'), can('lists'), Profiles], ['small-forms', t('Small forms'), can('forms.manage'), MiniSettings], ['forms', t('Forms'), can('forms.manage'), `${base}/forms`]]],
     [t('Company'), [['general', t('General'), can('company'), General], ['database', t('Database'), ws.me.isOwner && !ws.me.viewing, DatabaseSettings], ['game', t('Your game'), can('integrations'), TrackerSettings], ['integrations', t('Integrations'), can('integrations'), Integrations], ['log', t('Log'), can('audit'), Log]]],
   ]
   const mine = groups.map(([g, l]) => [g, l.filter((x) => x[2])] as const).filter(([, l]) => l.length), pages = mine.flatMap(([, l]) => l).filter((x) => typeof x[3] !== 'string'), now = pages.find((x) => x[0] === tab) ?? pages[0]
