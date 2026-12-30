@@ -1,29 +1,107 @@
-# Baseplate
+![Baseplate, el dashboard de staff que diseña tu grupo](docs/images/banner.webp)
 
-Un dashboard de staff para grupos de Roblox que alojas tú, donde cada sección es un lienzo que diseñas. [Read in English](README.md)
+<p align="center">
+  <img src="https://img.shields.io/badge/license-MIT-0D69AC?style=flat-square" alt="MIT license">
+  <img src="https://img.shields.io/badge/Node-22.18%2B-287F47?logo=nodedotjs&logoColor=white&style=flat-square" alt="Node 22.18 or newer">
+  <img src="https://img.shields.io/badge/Docker-ready-0D69AC?logo=docker&logoColor=white&style=flat-square" alt="Docker ready">
+</p>
 
-![El editor](docs/editor.png)
+<p align="center">
+  <a href="#pruébalo-en-un-minuto">Pruébalo</a> &nbsp;&nbsp; <a href="#conectar-roblox">Conectar Roblox</a> &nbsp;&nbsp; <a href="#dónde-están-los-datos">Los datos</a> &nbsp;&nbsp; <a href="README.md">English</a>
+</p>
 
-Al crear una compañía, un asistente te pregunta por tu grupo, tu aspecto y las secciones que quieres, y después abre cada una en un lienzo. Arrastra, redimensiona y superpón bloques, escribe tus textos y añade imágenes. Puedes volver a cambiarlo cuando quieras. También puedes editar el menú, todos los colores y textos, la página de entrada, y subir tus propias fuentes e imágenes.
+Baseplate lleva el día a día del equipo de staff de un grupo de Roblox: actividad, cuotas, sesiones, ausencias, ascensos, formación y documentos. Lo instalas en tu propio servidor, y tú decides cómo es cada página y qué tiene.
 
-Incluye formularios para solicitudes, exámenes y apelaciones, con página pública y revisión en equipo, y permisos por rango, por departamento y por persona.
+## Cada sección es un lienzo
 
-El editor tiene capas, selección múltiple, alineación, ajuste en studs (con 0 se mueve libre), zoom, vista de móvil y versiones anteriores. Todo se actualiza al momento: quién está conectado, reacciones, notificaciones y un aviso si dos personas editan el mismo lienzo. Hay más de 45 bloques: encuestas, metas, cuentas atrás, cumpleaños, organigrama, calendario de actividad, horas con más gente, calendario de ausencias y muchos más, con una plantilla para cada sección. Cada persona tiene su página, con los datos que tú elijas, su hora local, su cadena de mando, su actividad, su historial y sus ausencias. Hay buscador con Ctrl K o ⌘K, ocho aspectos completos y diseños que puedes guardar en un archivo y compartir.
+Arrastra, redimensiona y superpón más de 45 bloques, escribe tus textos y añade imágenes. Hay capas, alineación, una vista aparte para el móvil y versiones anteriores de cada página.
 
-El manual completo, en inglés, está en [`docs/site`](docs/site/index.html): ábrelo en un navegador o publica esa carpeta como una web.
+<img src="docs/images/editor.webp" alt="El editor del lienzo">
 
-## Probarlo
+## Puede parecerse a tu compañía
 
-Necesitas Node 22.18 o posterior.
+Empieza con uno de los ocho aspectos, o cambia cada color, fuente, esquina y menú. La misma página, de cuatro maneras:
+
+<img src="docs/images/looks.webp" alt="La misma página de inicio con cuatro aspectos">
+
+## Qué tiene
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+<img src="docs/images/promotions.webp" alt="Ascensos y sanciones">
+
+**Ascensos y sanciones**<br>
+Lo que pide cada rango, quién está listo, propuestas que aprueba otra persona, y avisos con puntos y límites.
+
+</td>
+<td width="50%" valign="top">
+
+<img src="docs/images/report.webp" alt="Informe semanal">
+
+**Informe semanal**<br>
+Cada lunes: horas, cuotas, sesiones, cambios de rango y quién ha destacado. Imprímelo o guárdalo en PDF.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+<img src="docs/images/automations.webp" alt="Automatizaciones">
+
+**Automatizaciones**<br>
+«Si falla dos cuotas, ponle un aviso.» Escribes la regla una vez y funciona sola.
+
+</td>
+<td width="50%" valign="top">
+
+<img src="docs/images/person.webp" alt="Una página para cada persona">
+
+**Una página para cada persona**<br>
+Sus datos, su hora local, su cadena de mando, su actividad, su historial y sus ausencias.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+<img src="docs/images/sessions.webp" alt="Sesiones">
+
+**Sesiones**<br>
+Programa turnos y entrenamientos, y que cada uno reserve su sitio.
+
+</td>
+<td width="50%" valign="top">
+
+<img src="docs/images/training.webp" alt="Formación">
+
+**Formación**<br>
+Cursos con lecciones, exámenes que se corrigen solos y una parte práctica que alguien aprueba.
+
+</td>
+</tr>
+</table>
+
+También tiene tareas, documentos con firmas e historial, formularios con página pública, departamentos, permisos por persona, listas propias, buscador y cambios al momento, en español o en inglés.
+
+## Pruébalo en un minuto
+
+Necesitas [Node](https://nodejs.org) 22.18 o posterior.
 
 ```bash
+git clone https://github.com/Dan9021/baseplate.git
+cd baseplate
 npm install
-npm run demo
+DEMO_LANG=es npm run demo
 ```
 
-Abre http://localhost:3000. La demo usa datos inventados. Tus cambios se guardan en `data/demo.db`: borra ese archivo para empezar de cero. Quien la abre entra como propietario, así que no la publiques en internet. Para verla en español: `DEMO_LANG=es npm run demo`.
+Abre http://localhost:3000. Trae un equipo inventado, para que puedas tocarlo todo. Borra `data/demo.db` para empezar de cero. En un Mac también puedes hacer doble clic en `scripts/Open demo.command`.
 
-## Instalarlo
+> [!WARNING]
+> En la demo, quien la abre es el propietario. No la pongas en internet.
+
+## Instalarlo de verdad
 
 ```bash
 cp .env.example .env    # pon tu dirección en PUBLIC_URL
@@ -31,11 +109,7 @@ docker compose up -d
 docker compose logs     # muestra tu código de instalación
 ```
 
-Abre la dirección, escribe el código y entra con tu usuario de Roblox. La primera persona que entra es la propietaria.
-
-Sin Docker: `npm install && npm run build && npm start`, con las variables de `.env.example` exportadas en tu terminal o servicio.
-
-Antes de invitar a nadie, pon delante un proxy con HTTPS (Caddy, Nginx, Cloudflare Tunnel), cambia `PUBLIC_URL` a la dirección https y pon `TRUST_PROXY=1`. El proxy no debe acumular las respuestas de `/api/w/…/events`, que mantienen todo al día (en Nginx, `proxy_buffering off`).
+Abre la dirección, escribe el código de instalación y tu usuario de Roblox, y un asistente hace el resto. Quien entra primero es el propietario. Antes de invitar a nadie, pon delante un proxy con HTTPS y `TRUST_PROXY=1`.
 
 ## Conectar Roblox
 
@@ -64,8 +138,8 @@ Cada compañía trae su propia base de datos: **Supabase** o **MongoDB Atlas**, 
 
 La copia local de todo está en la carpeta `data` (el volumen `baseplate` en Docker): la base de datos, `secret.key` y las imágenes. Para la aplicación y copia la carpeta entera.
 
-La guía para añadir bloques, secciones e idiomas está en el [README en inglés](README.md#make-it-yours).
+Las demás guías están en inglés: [instalación](docs/self-hosting.md), [Roblox](docs/roblox.md), [añadir bloques, secciones e idiomas](docs/developing.md) y [el manual](docs/site/index.html).
 
 ## Licencia
 
-MIT. Sin relación con Roblox.
+[MIT](LICENSE). Sin relación con Roblox.
