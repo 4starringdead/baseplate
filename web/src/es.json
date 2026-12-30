@@ -122,7 +122,6 @@
   "Saved. Paste a new one to replace it.": "Guardado. Pega otro para sustituirlo.",
   "Save": "Guardar",
   "Roblox API key": "Clave de API de Roblox",
-  "Only needed to change ranks from here. Create it in the Roblox Creator Dashboard with the group:write scope.": "Solo hace falta para cambiar rangos desde aquí. Créala en el Creator Dashboard de Roblox con el permiso group:write.",
   "Discord webhook": "Webhook de Discord",
   "New posts, sessions and time off requests are announced in that channel.": "Las publicaciones, sesiones y solicitudes de ausencia nuevas se anuncian en ese canal.",
   "Activity in your game": "Actividad en tu juego",
@@ -1609,5 +1608,15 @@
   "Your Roblox username": "Tu usuario de Roblox",
   "I am the owner of this server": "Soy el propietario de este servidor",
   "The code is only for the owner of this server. Everyone else signs in with Roblox.": "El código es solo para el propietario de este servidor. Los demás entran con Roblox.",
-  "Enter": "Entrar"
+  "Enter": "Entrar",
+  "To prove the account is yours, paste this in the About section of your Roblox profile and save it.": "Para demostrar que la cuenta es tuya, pega esto en la sección Acerca de tu perfil de Roblox y guárdalo.",
+  "You can delete it as soon as you are in. We never ask for your password.": "Puedes borrarlo en cuanto entres. Nunca te pediremos la contraseña.",
+  "Use another account": "Usar otra cuenta",
+  "I have saved it": "Ya lo he guardado",
+  "The phrase expired. Start again to get a new one.": "La frase ha caducado. Empieza de nuevo para tener otra.",
+  "The phrase isn't in your profile yet. Save it in About and try again.": "La frase aún no está en tu perfil. Guárdala en Acerca de y prueba otra vez.",
+  "or with your profile": "o con tu perfil",
+  "Signing in with your profile is not available here.": "Aquí no se puede entrar con el perfil.",
+  "Roblox shows no description in your profile. Save it, and check in your Roblox privacy settings that everyone can see it.": "Roblox no muestra ninguna descripción en tu perfil. Guárdala y comprueba en la privacidad de Roblox que todo el mundo pueda verla.",
+  "Lets your team sign in with a phrase in their Roblox profile, and change ranks from here if you add the group:write scope. Create it in the Roblox Creator Dashboard.": "Permite que tu equipo entre con una frase en su perfil de Roblox, y cambiar rangos desde aquí si añades el permiso group:write. Créala en el Creator Dashboard de Roblox."
 }

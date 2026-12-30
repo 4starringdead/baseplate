@@ -1,11 +1,12 @@
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import type { Person } from '../shared/types.ts'
 import { all, DEMO, get, newId, run, sha } from './db.ts'
 import { fail, str } from './input.ts'
 import * as roblox from './roblox.ts'
+import { secrets } from './workspace.ts'
 
 export const PUBLIC_URL = (process.env.PUBLIC_URL ?? `http://localhost:${process.env.PORT ?? 3000}`).replace(/\/$/, '')
 const secure = PUBLIC_URL.startsWith('https://')
@@ -69,6 +70,10 @@ export function limit(c: Context, key: string, max: number, ms = 60_000) {
   if (++h.n > max) fail('Too many attempts. Wait a minute and try again.', 429)
 }
 
+// Plain words, because Roblox filters random-looking text in profiles.
+const WORDS = 'apple river cloud mountain garden window silver forest orange planet coffee bridge summer winter yellow castle ocean pencil rocket basket candle desert flower guitar island jacket kitchen ladder market number paper rabbit school table valley water zebra bottle carpet dinner engine finger hammer ticket travel button cherry copper cotton'.split(' ')
+type Pending = { person: Person; phrase: string; expires: number }
+const pending = new Map<string, Pending>()
 const flows = new Map<string, { verifier: string; next: string; expires: number }>()
 
 export const auth = new Hono()
@@ -85,7 +90,41 @@ auth.post('/code', async (c) => {
   return c.json({ ok: true })
 })
 
-// Way 2: the official "Sign in with Roblox" button.
+// Way 2: a phrase in the Roblox profile. Roblox only shows descriptions to an API key, so it needs one: the one of the
+// server or, when there is a single company here, the one of that company.
+export function profileKey(): string {
+  if (process.env.ROBLOX_API_KEY) return process.env.ROBLOX_API_KEY
+  const companies = all('SELECT id FROM workspaces LIMIT 2')
+  return companies.length === 1 ? secrets(companies[0].id).robloxKey ?? '' : ''
+}
+auth.post('/phrase', async (c) => {
+  limit(c, 'phrase', 10)
+  if (!profileKey()) fail('Signing in with your profile is not available here.', 404)
+  const { username } = await c.req.json()
+  const p = await roblox.userByName(str(username, 'Username', 40).replace(/^@/, ''))
+  for (const [k, v] of pending) if (v.expires < Date.now()) pending.delete(k)
+  if (pending.size > 2000) fail('Too many people are signing in. Try again in a few minutes.', 429)
+  const id = randomBytes(24).toString('base64url')
+  const phrase = Array.from({ length: 7 }, () => WORDS[randomInt(WORDS.length)]).join(' ')
+  pending.set(id, { person: p, phrase, expires: Date.now() + 10 * 60_000 })
+  setCookie(c, 'bp_phrase', id, { ...cookie, maxAge: 600 })
+  return c.json({ phrase, id: p.id })
+})
+auth.post('/phrase/check', async (c) => {
+  limit(c, 'check', 20)
+  const id = getCookie(c, 'bp_phrase') ?? '', p = pending.get(id), key = profileKey()
+  if (!p || p.expires < Date.now()) return fail('The phrase expired. Start again to get a new one.')
+  if (!key) fail('Signing in with your profile is not available here.', 404)
+  const about = (await roblox.about(p.person.id, key)).toLowerCase().replace(/\s+/g, ' ').trim()
+  if (!about) fail('Roblox shows no description in your profile. Save it, and check in your Roblox privacy settings that everyone can see it.')
+  if (!about.includes(p.phrase)) fail("The phrase isn't in your profile yet. Save it in About and try again.")
+  await finish(c, p.person)
+  pending.delete(id)
+  deleteCookie(c, 'bp_phrase', { path: '/' })
+  return c.json({ ok: true })
+})
+
+// Way 3: the official "Sign in with Roblox" button.
 auth.get('/roblox', (c) => {
   if (!roblox.oauthEnabled()) fail('Sign in with Roblox is not configured.', 404)
   limit(c, 'oauth', 20)

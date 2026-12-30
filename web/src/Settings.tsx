@@ -226,7 +226,7 @@ function Integrations() {
   const put = async (x: object) => { await send('/integrations', 'PUT', x); await load(); setKey(''); setHook(''); toast(t('Saved')) }
   const secret = (label: string, hint: string, on: boolean, v: string, change: (v: string) => void, name: string) => <section className="box"><Field label={label} hint={hint}>{(id) => <input id={id} type="password" autoComplete="off" value={v} placeholder={on ? t('Saved. Paste a new one to replace it.') : ''} onChange={(e) => change(e.target.value)} />}</Field><div className="row end">{on && <Button kind="quiet" onClick={() => put({ [name]: '' })}>{t('Remove')}</Button>}<Button disabled={!v} onClick={() => put({ [name]: v })}>{t('Save')}</Button></div></section>
   return <>
-    {secret(t('Roblox API key'), t('Only needed to change ranks from here. Create it in the Roblox Creator Dashboard with the group:write scope.'), s.robloxKey, key, setKey, 'robloxKey')}
+    {secret(t('Roblox API key'), t('Lets your team sign in with a phrase in their Roblox profile, and change ranks from here if you add the group:write scope. Create it in the Roblox Creator Dashboard.'), s.robloxKey, key, setKey, 'robloxKey')}
     {secret(t('Discord webhook'), t('New posts, sessions and time off requests are announced in that channel.'), s.webhook, hook, setHook, 'webhook')}
     {s.syncedAt && <p className="muted">{t('Last update from Roblox: {when}', { when: ago(s.syncedAt) })}</p>}
   </>

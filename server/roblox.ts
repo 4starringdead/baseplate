@@ -64,6 +64,11 @@ export async function userById(id: number): Promise<Person> {
   return { id: Number(u.id), username: u.name, displayName: u.displayName, avatar: '' }
 }
 
+/** The description in a profile, or an empty text if it is hidden. Roblox only gives it to an API key. */
+export async function about(id: number, apiKey: string): Promise<string> {
+  return String((await call(`https://apis.roblox.com/cloud/v2/users/${id}`, { headers: { 'x-api-key': apiKey } })).about ?? '')
+}
+
 export async function avatars(ids: number[]): Promise<Map<number, string>> {
   const out = new Map<number, string>()
   for (let i = 0; i < ids.length; i += 100) {

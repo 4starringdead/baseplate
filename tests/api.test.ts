@@ -17,13 +17,15 @@ const USERS: Record<number, { name: string; role: number }> = { 10: { name: 'bos
 const calls: { url: string; body?: any }[] = []
 const realFetch = globalThis.fetch
 let down = false
+const abouts: Record<number, string> = {}
 globalThis.fetch = (async (input: any, init?: any) => {
   const url = String(input), json = (x: unknown) => Response.json(x)
   calls.push({ url, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined })
   if (down) return new Response('{}', { status: 500 })
+  let m
+  if ((m = url.match(/cloud\/v2\/users\/(\d+)$/))) return init.headers['x-api-key'] === 'rbx-key' ? json(abouts[+m[1]] === undefined ? {} : { about: abouts[+m[1]] }) : new Response('{}', { status: 401 })
   if (url.endsWith('/oauth/v1/token')) return json({ access_token: init.body.get('code') })
   if (url.endsWith('/oauth/v1/userinfo')) { const n = init.headers.authorization.slice(7); return json({ sub: Object.keys(USERS).find((id) => USERS[+id].name === n), preferred_username: n, nickname: n }) }
-  let m
   if (url.endsWith('/usernames/users')) { const n = JSON.parse(init.body).usernames[0]; return json({ data: Object.entries(USERS).filter(([, u]) => u.name === n).map(([id]) => ({ id: +id })) }) }
   if ((m = url.match(/users\.roblox\.com\/v1\/users\/(\d+)/))) return json({ id: +m[1], name: USERS[+m[1]].name, displayName: USERS[+m[1]].name })
   if ((m = url.match(/v2\/users\/(\d+)\/groups/))) return json({ data: [{ group: { id: 777 }, role: ROLES[USERS[+m[1]].role - 1] }] })
@@ -79,6 +81,22 @@ test('the code from the log only opens the account of the owner', async () => {
   assert.equal((await new Browser().enter('boss', 'let-me-in')).status, 200, 'the owner can come back with it')
   assert.equal((await new Browser().enter('mia', 'let-me-in')).status, 403)
   assert.equal((await new Browser().enter('boss', 'wrong')).status, 403)
+})
+
+test('a phrase in the profile opens the account when there is an API key', async () => {
+  const b = new Browser()
+  assert.equal((await b.req('POST', '/auth/phrase', { username: 'leo' })).status, 404, 'it needs a key')
+  assert.equal((await b.req('GET', '/boot')).data.phrase, false)
+  assert.equal((await boss.req('PUT', w + '/integrations', { robloxKey: 'rbx-key' })).status, 200)
+  assert.equal((await b.req('GET', '/boot')).data.phrase, true)
+  const { phrase } = (await b.req('POST', '/auth/phrase', { username: 'leo' })).data
+  assert.match((await b.req('POST', '/auth/phrase/check')).data.error, /no description/)
+  abouts[30] = 'hello'
+  assert.match((await b.req('POST', '/auth/phrase/check')).data.error, /isn't in your profile/)
+  abouts[30] = `hello\n ${phrase} `
+  assert.equal((await b.req('POST', '/auth/phrase/check')).status, 200)
+  assert.equal((await b.req('GET', '/boot')).data.user.id, 30)
+  assert.equal((await boss.req('PUT', w + '/integrations', { robloxKey: '' })).status, 200)
 })
 
 test('only ranks with access get in', async () => {

@@ -9,7 +9,7 @@ import { publicForms, staffForms } from './forms.ts'
 import { changed, liveRoutes, online, tell } from './live.ts'
 import { templateFor } from '../shared/templates.ts'
 import { all, DEMO, get, newId, run, seal, sha, tx, UPLOAD_DIR } from './db.ts'
-import { auth, currentUser, limit, needsOwner, savePerson } from './auth.ts'
+import { auth, currentUser, limit, needsOwner, profileKey, savePerson } from './auth.ts'
 import { blocks, color, date, fail, fields, icon, ids, int, list, nav, oneOf, pageLook, record, safeUrl, signIn, str, theme, words } from './input.ts'
 import { bossOf, peopleRoutes } from './people.ts'
 import { canPropose, canSanction, disciplineRoutes } from './discipline.ts'
@@ -36,7 +36,7 @@ api.get('/boot', (c) => {
   const front = all('SELECT * FROM workspaces ORDER BY created_at').map(readWorkspace).find((w) => w.signIn.on)
   return c.json({
     brand: front ? { name: front.name, theme: { ...front.theme, css: '' }, fonts: front.fonts, signIn: front.signIn, language: front.language } : null,
-    demo: DEMO, needsOwner: needsOwner(), oauth: roblox.oauthEnabled(), user,
+    demo: DEMO, needsOwner: needsOwner(), oauth: roblox.oauthEnabled(), phrase: !!profileKey(), user,
     workspaces: user ? all('SELECT * FROM workspaces ORDER BY created_at').map(readWorkspace)
       .filter((w) => { const m = membership(w, user); return m.perms.has('access') || !!m.suspended }).map((w) => ({ id: w.id, name: w.name, logo: w.theme.logo, accent: w.theme.accent })) : [],
   })
