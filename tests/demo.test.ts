@@ -17,6 +17,12 @@ test('whoever makes the demo creates the company, and whoever downloads it gets 
   const id = (await req('POST', '/workspaces', { name: 'Dani Air', owner: 'Dani', groupId: '1234567', language: 'en', timezone: 'Europe/Madrid' })).data.id, w = '/w/' + id
   assert.equal((await req('POST', '/demo/save')).status, 409, 'not in the middle of the wizard'); assert.equal((await req('PATCH', w, { setupStep: null })).status, 200)
   const people = (await req('GET', w + '/people')).data; assert.equal(people.length, 16); assert.ok(people.some((p: any) => p.displayName === 'Dani')); assert.ok((await req('GET', w + '/stat/minutes')).data.value > 0)
+  // The team can be changed while it is being made.
+  const role = (await req('GET', w)).data.roles.find((r: any) => r.name === 'Staff').id, one = { name: 'Nerea Ñu', roleId: role, avatar: '', plays: true }, made = await req('POST', w + '/demo-people', one); assert.equal(made.status, 200, JSON.stringify(made.data))
+  const find = async (x = made.data.id) => (await req('GET', w + '/staff')).data.find((p: any) => p.id === x); assert.deepEqual([(await find()).username, (await find()).role], ['nereanu', 'Staff']); assert.ok((await find()).minutes > 0)
+  assert.equal((await req('POST', w + '/demo-people', one)).status, 409); assert.equal((await req('POST', w + '/demo-people', { ...one, username: 'x y' })).status, 400); assert.equal((await req('POST', w + '/demo-people', { ...one, username: 'boss2', roleId: '1005' })).status, 400, 'only one owner'); assert.equal((await req('PUT', w + '/demo-people/999', one)).status, 404)
+  assert.equal((await req('PUT', `${w}/demo-people/${made.data.id}`, { ...one, name: 'Nerea', username: 'nerea', avatar: 'javascript:x' })).status, 200); assert.deepEqual([(await find()).displayName, (await find()).avatar], ['Nerea', ''])
+  assert.equal((await req('PUT', w + '/demo-people/1', { name: 'Dani', username: 'dani' })).status, 200); assert.equal((await find(1)).role, 'Owner'); assert.equal((await req('DELETE', w + '/demo-people/1')).status, 400); assert.equal((await req('DELETE', w + '/demo-people/2')).status, 200); assert.equal(await find(2), undefined)
   const file = new FormData(); file.append('file', new File([Buffer.from('89504e470d0a1a0a0000000000000000', 'hex')], 'a.png')); const pic = (await req('POST', w + '/upload', file)).data.url
   await req('POST', w + '/posts', { body: 'Hello', image: pic }); run('UPDATE workspaces SET secrets=?', JSON.stringify({ robloxKey: seal('private') }))
   assert.equal((await req('POST', '/demo/save')).status, 200); assert.deepEqual(readdirSync(HOME).sort(), ['company.db', 'day', 'uploads']); assert.deepEqual(readdirSync(join(HOME, 'uploads')), [pic.split('/').pop()])
@@ -28,5 +34,5 @@ test('whoever makes the demo creates the company, and whoever downloads it gets 
 })
 test('the made-up company does not get old', () => {
   const D = 86400_000, post = get('SELECT id, at FROM posts LIMIT 1')!; freshen(); assert.equal(freshen(), 0, 'once a day'); writeFileSync(join(DIR, 'demo-day'), String(Math.floor(Date.now() / D) - 3)); assert.equal(freshen(), 3); assert.equal(get('SELECT at FROM posts WHERE id=?', post.id)!.at, post.at + 3 * D)
-  assert.equal(get('SELECT COUNT(*) n FROM users')!.n, 16); assert.equal(freshen(), 0)
+  assert.equal(get('SELECT COUNT(*) n FROM users')!.n, 17); assert.equal(freshen(), 0)
 })

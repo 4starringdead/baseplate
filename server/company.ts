@@ -4,9 +4,11 @@ import { Hono } from 'hono'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { all, DATA_DIR, db, DEMO_HOME, get, NEW_DEMO, run, tx, UPLOAD_DIR } from './db.ts'
-import { fail } from './input.ts'
+import { all, DATA_DIR, db, DEMO_HOME, get, NEW_DEMO, newId, run, tx, UPLOAD_DIR } from './db.ts'
+import { readRoles } from './access.ts'
+import { fail, safeUrl, str } from './input.ts'
 import { period } from './time.ts'
+import type { Ctx, Env } from './workspace.ts'
 
 const HOUR = 3600_000, DAY = 24 * HOUR
 export const demo = new Hono()
@@ -20,7 +22,7 @@ demo.post('/save', (c) => {
   const copy = new DatabaseSync(fresh)
   // Everyone will be able to read this file, so nothing private goes in it.
   copy.exec("PRAGMA journal_mode=DELETE; DELETE FROM auth_sessions; DELETE FROM databases; DELETE FROM outbox; DELETE FROM synced; DELETE FROM audit; UPDATE workspaces SET secrets='{}', ingest_hash=NULL; VACUUM")
-  const names = new Set([...JSON.stringify(all('SELECT * FROM workspaces').concat(...['pages', 'media', 'posts', 'docs', 'doc_versions', 'doc_folders', 'courses', 'forms', 'person_info', 'records', 'sessions'].map((t) => all(`SELECT * FROM ${t}`)))).matchAll(/\/uploads\/([a-f0-9]{24}\.\w{3,5})/g)].map((m) => m[1]))
+  const names = new Set([...JSON.stringify(all('SELECT * FROM workspaces').concat(...['users', 'pages', 'media', 'posts', 'docs', 'doc_versions', 'doc_folders', 'courses', 'forms', 'person_info', 'records', 'sessions'].map((t) => all(`SELECT * FROM ${t}`)))).matchAll(/\/uploads\/([a-f0-9]{24}\.\w{3,5})/g)].map((m) => m[1]))
   copy.close()
   rmSync(pictures, { recursive: true, force: true })
   if (names.size) mkdirSync(pictures)
@@ -46,4 +48,42 @@ export function freshen(now = Date.now()) {
   })
   if (days || !existsSync(file)) writeFileSync(file, String(today))
   return days
+}
+
+/** The made-up people of the demo: only while it is being made. A real team always comes from Roblox. */
+export function demoPeople(ws: Hono<Env>) {
+  const input = (c: Ctx, v: any, id = 0) => {
+    const w = c.get('w'), name = str(v.name, 'Name', 40), username = str(v.username || name.normalize('NFD').replace(/[^a-z0-9_]/gi, '').toLowerCase() || 'demo', 'Username', 20).replace(/^@/, ''), avatar = safeUrl(v.avatar), role = readRoles(w.id).find((r) => r.id === v.roleId)
+    if (!/^\w+$/.test(username)) fail('A username only has letters, numbers and _.')
+    if (get('SELECT 1 FROM users WHERE username=? COLLATE NOCASE AND id<>?', username, id)) fail('There is already someone with that username.', 409)
+    if (id !== 1 && (!role || role.rank >= 255 || !role.perms.some((p) => p === 'access' || p === 'admin'))) fail('Choose a rank that can enter.')
+    return { name, username, avatar, role: role?.id ?? '' }
+  }
+  const one = (c: Ctx) => { const id = Number(c.req.param('id')); return get('SELECT 1 FROM members WHERE wid=? AND user_id=?', c.get('w').id, id) ? id : fail('That person is not in the team.', 404) }
+  ws.use('/demo-people/*', async (_, next) => { if (!NEW_DEMO) fail('Not found.', 404); await next() })
+  ws.post('/demo-people', async (c) => {
+    if (!NEW_DEMO) fail('Not found.', 404)
+    const w = c.get('w'), v = await c.req.json(), p = input(c, v)
+    if (get('SELECT COUNT(*) n FROM members WHERE wid=?', w.id)!.n >= 100) fail('There are too many people for a demo.')
+    const id = get('SELECT MAX(id) n FROM users')!.n + 1, now = Date.now()
+    tx(() => {
+      run('INSERT INTO users(id,username,display_name,avatar) VALUES(?,?,?,?)', id, p.username, p.name, p.avatar)
+      run('INSERT INTO members VALUES(?,?,?)', w.id, id, JSON.stringify([p.role])); run('INSERT INTO staff_seen(wid,user_id,at) VALUES(?,?,0)', w.id, id)
+      if (v.plays) for (let d = 0; d < 16; d++) if ((id * 7 + d * 5) % 4) { const s = now - d * DAY - ((id % 5) + 2) * HOUR; run('INSERT INTO activity(id,wid,user_id,start,end,job) VALUES(?,?,?,?,?,?)', newId(), w.id, id, s, s + (15 + ((id * 13 + d * 29) % 70)) * 60_000, 'demo') }
+    })
+    return c.json({ id })
+  })
+  ws.put('/demo-people/:id', async (c) => {
+    const id = one(c), p = input(c, await c.req.json(), id)
+    run('UPDATE users SET display_name=?, username=?, avatar=? WHERE id=?', p.name, p.username, p.avatar, id)
+    if (id !== 1) run('UPDATE members SET roles=? WHERE wid=? AND user_id=?', JSON.stringify([p.role]), c.get('w').id, id)
+    return c.json({ id })
+  })
+  ws.delete('/demo-people/:id', (c) => {
+    const id = one(c), wid = c.get('w').id
+    if (id === 1) fail('The owner has to stay. You can change their name.')
+    // What they wrote stays, as when someone leaves a real group.
+    tx(() => { for (const t of ['members', 'activity', 'staff_seen', 'person_info', 'person_rules', 'notices', 'sanctions', 'proposals']) run(`DELETE FROM ${t} WHERE wid=? AND user_id=?`, wid, id); run('DELETE FROM claims WHERE user_id=? AND session_id IN (SELECT id FROM sessions WHERE wid=?)', id, wid); run('DELETE FROM sessions WHERE host_id=? AND wid=? AND start>?', id, wid, Date.now()) })
+    return c.json({ ok: true })
+  })
 }

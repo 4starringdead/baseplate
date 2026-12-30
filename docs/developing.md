@@ -16,7 +16,7 @@ npm run typecheck && npm test
 
 `npm run demo` shows Harbor Hotel, a made-up company. To show one of yours instead:
 
-1. Run `npm run demo:new` and create it with the wizard. It comes with a made-up team, and you write and design the rest.
+1. Run `npm run demo:new` and create it with the wizard. It comes with a made-up team, that you can change with **People** in the bar at the top, and you write and design the rest.
 2. Choose **Save as the demo** in the bar at the top. It goes in the `demo` folder, without keys or accounts.
 3. Commit that folder. Whoever downloads the project gets that company, and each person changes only their own copy.
 

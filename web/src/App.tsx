@@ -26,6 +26,7 @@ const MenuEditor = lazy(() => import('./MenuEditor.tsx').then((m) => ({ default:
 const Settings = lazy(() => import('./Settings.tsx').then((m) => ({ default: m.Settings })))
 const PersonPage = lazy(() => import('./Person.tsx').then((m) => ({ default: m.PersonPage })))
 const NewCompany = lazy(() => import('./Wizard.tsx').then((m) => ({ default: m.NewCompany })))
+const DemoPeople = lazy(() => import('./DemoPeople.tsx').then((m) => ({ default: m.DemoPeople })))
 const Setup = lazy(() => import('./Wizard.tsx').then((m) => ({ default: m.Setup })))
 const DatabaseGate = lazy(() => import('./Storage.tsx').then((m) => ({ default: m.DatabaseGate })))
 const forms = () => import('./Forms.tsx')
@@ -78,8 +79,9 @@ function Company({ wid, boot, reboot }: { wid: string; boot: Boot; reboot: () =>
 }
 
 function DemoBar() {
+  const [people, set] = useState(false)
   const save = async () => { if (!(await ask(t('Save it as the demo? It takes the place of the one that was there.'), t('Save as the demo'), true))) return; try { await call('/demo/save', 'POST'); toast(t('Saved. This is the demo now.')) } catch (e) { toast((e as Error).message, true) } }
-  return <div className="viewing demo-bar" role="status"><span>{t('You are creating the demo')}</span><button type="button" onClick={save}>{t('Save as the demo')}</button></div>
+  return <div className="viewing demo-bar" role="status"><span>{t('You are creating the demo')}</span><button type="button" onClick={() => set(true)}>{t('People')}</button><button type="button" onClick={save}>{t('Save as the demo')}</button>{people && <Suspense><DemoPeople onClose={() => set(false)} /></Suspense>}</div>
 }
 
 function EditPage({ id }: { id: string }) {

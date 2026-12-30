@@ -2087,5 +2087,17 @@
   "Name of the owner": "Nombre de quien la lleva",
   "People who try the demo are this person.": "Quien prueba la demo es esta persona.",
   "Create the company first.": "Primero crea la compañía.",
-  "Finish creating the company first.": "Primero termina de crear la compañía."
+  "Finish creating the company first.": "Primero termina de crear la compañía.",
+  "People in the demo": "Personas de la demo",
+  "They are made up. Whoever tries the demo sees them as the team.": "Son inventadas. Quien pruebe la demo las verá como el equipo.",
+  "Take {name} out of the demo?": "¿Quitar a {name} de la demo?",
+  "Edit person": "Editar persona",
+  "Picture": "Foto",
+  "Without one, it shows the first letter of the name.": "Sin foto, sale la primera letra del nombre.",
+  "Give them hours played these weeks": "Darle horas jugadas estas semanas",
+  "A username only has letters, numbers and _.": "Un nombre de usuario solo tiene letras, números y _.",
+  "There is already someone with that username.": "Ya hay alguien con ese nombre de usuario.",
+  "Choose a rank that can enter.": "Elige un rango que pueda entrar.",
+  "There are too many people for a demo.": "Son demasiadas personas para una demo.",
+  "The owner has to stay. You can change their name.": "Quien la lleva tiene que quedarse. Puedes cambiarle el nombre."
 }

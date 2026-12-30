@@ -15,7 +15,7 @@ import { courseRoutes } from './courses.ts'
 import { departmentRoutes, headOf, leadersOf, leads } from './departments.ts'
 import { automationRoutes, wake } from './automations.ts'
 import { reportRoutes } from './report.ts'
-import { demo } from './company.ts'
+import { demo, demoPeople } from './company.ts'
 import { taskRoutes } from './tasks.ts'
 import { peopleRoutes } from './people.ts'
 import { canPropose, canSanction, disciplineRoutes } from './discipline.ts'
@@ -714,6 +714,7 @@ ws.post('/staff/:id/rank', async (c) => {
   return c.json({ ok: true })
 })
 disciplineRoutes(ws, { canRank, setRank })
+demoPeople(ws)
 taskRoutes(ws)
 courseRoutes(ws)
 departmentRoutes(ws, { cantGive, mayAssign })
