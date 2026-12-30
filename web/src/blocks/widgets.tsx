@@ -11,7 +11,7 @@ import { Avatar, Button, Empty, toast } from '../ui.tsx'
 import { Goes, useFill } from './design.tsx'
 import { Load, Panel, Who, WhoLink, type BlockProps } from './kit.tsx'
 import { AnyWho, outsideText } from '../Outside.tsx'
-import { DocDialog } from './docs.tsx'
+import { DocLink } from './docs.tsx'
 import { sampleWho, type Rec } from './library.tsx'
 import { Md } from './team.tsx'
 import type { FormRow } from './forms.tsx'
@@ -175,12 +175,12 @@ export function CareerBlock({ block }: BlockProps) {
 // ---------- Docs and forms ----------
 type Doc = { id: string; title: string; signed: boolean; author: Person; at: number }
 export function ToSignBlock({ block }: BlockProps) {
-  const { can } = useWs(), data = useData<Doc[]>(can('docs.view') ? '/docs?kind=policy' : null, samples.docs('policy')), [open, set] = useState('')
-  return <Panel block={block} title={t('Waiting for your signature')}>{!can('docs.view') ? <Empty>{t("Your rank can't read documents.")}</Empty> : <Load from={data}>{(d) => { const left = d.filter((x) => !x.signed); return left.length ? <ul className="quick">{left.map((x) => <li key={x.id}><button type="button" onClick={() => set(x.id)}><PenLine size={17} aria-hidden /><span className="clip">{x.title}</span><ArrowRight size={16} aria-hidden /></button></li>)}</ul> : <Empty>{d.length ? t('You have signed everything.') : t('There are no policies to sign.')}</Empty> }}</Load>}{open && <DocDialog id={open} onClose={() => set('')} />}</Panel>
+  const { can } = useWs(), data = useData<Doc[]>(can('docs.view') ? '/docs?kind=policy' : null, samples.docs('policy'))
+  return <Panel block={block} title={t('Waiting for your signature')}>{!can('docs.view') ? <Empty>{t("Your rank can't read documents.")}</Empty> : <Load from={data}>{(d) => { const left = d.filter((x) => !x.signed); return left.length ? <ul className="quick">{left.map((x) => <li key={x.id}><DocLink id={x.id}><PenLine size={17} aria-hidden /><span className="clip">{x.title}</span><ArrowRight size={16} aria-hidden /></DocLink></li>)}</ul> : <Empty>{d.length ? t('You have signed everything.') : t('There are no policies to sign.')}</Empty> }}</Load>}</Panel>
 }
 export function SignaturesBlock({ block }: BlockProps) {
-  const { can } = useWs(), data = useData<{ id: string; title: string; total: number; done: number }[]>(can('docs.signatures') ? '/widget/signatures' : null, samples.docs('policy').map((d, i) => ({ id: d.id, title: d.title, total: 14, done: 11 - i * 5 }))), [open, set] = useState('')
-  return <Panel block={block} title={t('Who has signed')}>{!can('docs.signatures') ? <Empty>{t("Your rank can't see who signed.")}</Empty> : <Load from={data}>{(d) => d.length ? <Bars rows={d.map((x) => ({ id: x.id, name: <button type="button" className="plain-link" onClick={() => set(x.id)}>{x.title}</button>, share: x.total ? x.done / x.total : 0, value: t('{done} of {target}', { done: x.done, target: x.total }) }))} /> : <Empty>{t('There are no policies to sign.')}</Empty>}</Load>}{open && <DocDialog id={open} onClose={() => set('')} />}</Panel>
+  const { can } = useWs(), data = useData<{ id: string; title: string; total: number; done: number }[]>(can('docs.signatures') ? '/widget/signatures' : null, samples.docs('policy').map((d, i) => ({ id: d.id, title: d.title, total: 14, done: 11 - i * 5 })))
+  return <Panel block={block} title={t('Who has signed')}>{!can('docs.signatures') ? <Empty>{t("Your rank can't see who signed.")}</Empty> : <Load from={data}>{(d) => d.length ? <Bars rows={d.map((x) => ({ id: x.id, name: <DocLink className="plain-link" id={x.id}>{x.title}</DocLink>, share: x.total ? x.done / x.total : 0, value: t('{done} of {target}', { done: x.done, target: x.total }) }))} /> : <Empty>{t('There are no policies to sign.')}</Empty>}</Load>}</Panel>
 }
 type Answers = Pick<FormRow, 'id' | 'name' | 'open'> & { total: number; pending: number; accepted: number; denied: number; last: number | null }
 export function AnswersBlock({ block }: BlockProps) {

@@ -1,11 +1,12 @@
-import { useState, type ReactNode } from 'react'
-import { ArrowUpRight, ChevronRight, FilePlus2, FileText, Folder, FolderPlus, LayoutGrid, List, Pencil, PenLine } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Link, useLocation } from 'wouter'
+import { ArrowUpRight, ChevronRight, FilePlus2, FileText, Folder, FolderPlus, LayoutGrid, List, Pencil, PenLine, Trash2 } from 'lucide-react'
 import type { Person } from '../../../shared/types.ts'
 import { refreshAll, useData, useWs } from '../api.ts'
 import { ago, t } from '../i18n.ts'
 import { onColor } from '../theme.ts'
 import { samples } from '../sample.ts'
-import { ask, Button, ColorField, Dialog, Empty, IconButton, ImageField, Long, RolePicker, Segments, Select, Text, toast } from '../ui.tsx'
+import { ask, Button, ColorField, Dialog, Empty, IconButton, ImageField, Long, RolePicker, Segments, Select, Skeleton, Text, toast } from '../ui.tsx'
 import { Load, Panel, Who, type BlockProps } from './kit.tsx'
 import { Md } from './team.tsx'
 
@@ -48,7 +49,7 @@ export function DocsBlock({ block }: BlockProps) {
     // A plain doc with a link goes straight there. A policy opens first, because it has to be signed.
     const edit = mayEdit && d.url && !policy && <IconButton label={t('Edit “{name}”', { name: d.title })} onClick={() => setOpen(d.id)}><Pencil size={16} /></IconButton>, state = policy && <span className={d.signed ? 'tag approved' : 'tag pending'}>{d.signed ? t('Signed') : t('To sign')}</span>
     const body = grid ? <><span className={`doc-paper ${d.url ? 'goes' : ''}`} aria-hidden>{d.url ? <ArrowUpRight size={30} /> : <i>{d.excerpt || <FileText size={30} />}</i>}</span><span><b>{d.title}</b><small>{text}</small></span></> : <><span className="doc-icon">{d.url ? <ArrowUpRight size={19} /> : <FileText size={19} />}</span><span><b>{d.title}</b><small>{q && d.folderId ? `${trail(list, d.folderId).map((f) => f.name).join(' / ')}, ${text}` : text}</small></span></>
-    return <li key={d.id}>{d.url && !policy ? <a href={d.url} target="_blank" rel="noopener noreferrer">{body}</a> : <button type="button" onClick={() => setOpen(d.id)}>{body}</button>}
+    return <li key={d.id}>{d.url && !policy ? <a href={d.url} target="_blank" rel="noopener noreferrer">{body}</a> : <DocLink id={d.id}>{body}</DocLink>}
       {state}{edit}</li> }
   return <Panel block={block} title={name} action={<>{mayEdit && <><Button small kind="quiet" onClick={() => setFolder('new')}><FolderPlus size={16} />{t('New folder')}</Button><Button small kind="quiet" onClick={() => setWrite('new')}><FilePlus2 size={16} />{policy ? t('New policy') : t('New doc')}</Button></>}<span className="view-switch" role="group" aria-label={t('View')}><IconButton label={t('List')} aria-pressed={!grid} onClick={() => look('list')}><List size={18} /></IconButton><IconButton label={t('Grid')} aria-pressed={grid} onClick={() => look('grid')}><LayoutGrid size={17} /></IconButton></span></>}>
     <Load from={data}>{(d) => { const s = q.trim().toLowerCase(), docs = s ? d.filter((x) => (!root || inside(x)) && x.title.toLowerCase().includes(s)) : d.filter((x) => (list.some((f) => f.id === x.folderId) ? x.folderId : '') === here), sub = s ? [] : list.filter((f) => f.parentId === here)
@@ -78,16 +79,43 @@ function FolderForm({ kind, parent, start, list, onClose }: { kind: string; pare
   </Dialog>
 }
 
-export function DocDialog({ id, onClose }: { id: string; onClose: () => void }) {
-  const { can, send } = useWs(), data = useData<FullDoc>(`/docs/${id}`), [edit, set] = useState(false)
-  if (edit && data.data) return <DocForm kind={data.data.kind} start={data.data} onClose={onClose} />
-  return <Dialog wide title={data.data?.title ?? ''} onClose={onClose}><Load from={data}>{(d) => <>
+/** Documents open in a tab of their own. It stays connected to this one so "seeing the dashboard as someone" carries over. */
+export const docHref = (wid: string, id: string) => `/c/${wid}/doc/${id}`
+export const openDoc = (wid: string, id: string) => void window.open(docHref(wid, id), '_blank')
+export function DocLink({ id, children, className }: { id: string; children: ReactNode; className?: string }) {
+  const { ws } = useWs()
+  return <a className={className} href={docHref(ws.id, id)} target="_blank" rel="opener">{children}</a>
+}
+
+function DocBody({ d }: { d: FullDoc }) {
+  const { ws, send } = useWs()
+  return <>
     {d.body && <Md>{d.body}</Md>}
     {d.url && <div><a className="btn main" href={d.url} target="_blank" rel="noopener noreferrer"><ArrowUpRight size={17} />{t('Open in {site}', { site: site(d.url) })}</a></div>}
-    {d.kind === 'policy' && <div className="sign">{d.signed ? <p>{t('You signed this policy.')}</p> : <Button kind={d.url ? 'soft' : 'main'} onClick={async () => { await send(`/docs/${id}/sign`, 'POST', { version: d.version }); refreshAll(); toast(t('Signed')) }}><PenLine size={16} />{t('I have read it and I agree')}</Button>}</div>}
-    {d.signatures && <section><h3>{t('Signatures')}</h3><p>{t('{a} signed, {b} missing', { a: d.signatures.done.length, b: d.signatures.missing.length })}</p><div className="faces">{d.signatures.missing.map((p) => <Who key={p.id} p={p} size={28} sub={t('Missing')} />)}</div></section>}
-    {can('docs.manage') && <div className="row between"><Button kind="danger" onClick={async () => { if (!(await ask(t('Delete this document? This cannot be undone.')))) return; await send(`/docs/${id}`, 'DELETE'); refreshAll(); onClose() }}>{t('Delete')}</Button><Button onClick={() => set(true)}><Pencil size={16} />{t('Edit')}</Button></div>}
-  </>}</Load></Dialog>
+    {d.kind === 'policy' && <div className="sign">{d.signed ? <p>{t('You signed this policy.')}</p> : <Button kind={d.url ? 'soft' : 'main'} disabled={!!ws.me.viewing} onClick={async () => { await send(`/docs/${d.id}/sign`, 'POST', { version: d.version }); refreshAll(); toast(t('Signed')) }}><PenLine size={16} />{t('I have read it and I agree')}</Button>}</div>}
+    {d.signatures && <section><h3>{t('Signatures')}</h3><p>{t('{a} signed, {b} missing', { a: d.signatures.done.length, b: d.signatures.missing.length })}</p><div className="faces">{d.signatures.missing.map((p) => <Who key={p.id} p={p} size={28} sub={t('Missing')} />)}</div></section>}</>
+}
+const useRemove = (id: string, done: () => void) => { const { send } = useWs(); return async () => { if (!(await ask(t('Delete this document? This cannot be undone.')))) return; await send(`/docs/${id}`, 'DELETE'); refreshAll(); done() } }
+
+/** Only for managing links, which have no page of their own. */
+function DocDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const { can } = useWs(), data = useData<FullDoc>(`/docs/${id}`), [edit, set] = useState(false), remove = useRemove(id, onClose)
+  if (edit && data.data) return <DocForm kind={data.data.kind} start={data.data} onClose={onClose} />
+  return <Dialog wide title={data.data?.title ?? ''} onClose={onClose}><Load from={data}>{(d) => <><DocBody d={d} />
+    {can('docs.manage') && <div className="row between"><Button kind="danger" onClick={remove}>{t('Delete')}</Button><Button onClick={() => set(true)}><Pencil size={16} />{t('Edit')}</Button></div>}</>}</Load></Dialog>
+}
+
+/** A document on its own, to read it comfortably. */
+export function DocPage({ id }: { id: string }) {
+  const { ws, can } = useWs(), [, go] = useLocation(), data = useData<FullDoc>(`/docs/${id}`), d = data.data, [edit, set] = useState(false), section = ws.pages.find((p) => p.template === (d?.kind === 'policy' ? 'policies' : 'docs')), back = `/c/${ws.id}/${section?.slug ?? ''}`
+  const dirs = useFolders(d?.kind ?? 'doc').data ?? [], way = d ? trail(dirs, d.folderId) : [], banner = way.findLast((f) => f.banner), remove = useRemove(id, () => go(back))
+  useEffect(() => { if (d) document.title = `${d.title} – ${ws.name}` }, [d?.title, ws])
+  return <div className="doc-page"><header className="doc-bar"><Link href={back} className="company">{ws.theme.logo ? <img className="logo" src={ws.theme.logo} alt="" /> : <span className="logo">{ws.name[0]?.toUpperCase()}</span>}<b>{ws.name}</b></Link>
+    {d && can('docs.manage') && !ws.me.viewing && <span className="row"><IconButton label={t('Delete')} onClick={remove}><Trash2 size={18} /></IconButton><Button small onClick={() => set(true)}><Pencil size={16} />{t('Edit')}</Button></span>}</header>
+    <main>{data.error && !d ? <Empty action={<Link className="btn soft" href={back}>{t('Go back')}</Link>}>{data.error}</Empty> : !d ? <Skeleton /> : <article>
+      {banner && <div className={`doc-cover ${banner.banner!.kind === 'image' ? 'has-image' : ''}`} style={banner.banner!.kind === 'image' ? { backgroundImage: `url(${JSON.stringify(banner.banner!.image)})` } : { backgroundColor: banner.color }} aria-hidden />}
+      {way.length > 0 && <p className="doc-in">{way.map((f) => f.name).join(' / ')}</p>}<h1>{d.title}</h1><p className="muted doc-by">{t('{who}, {when}', { who: d.author.displayName, when: ago(d.at) })}</p><DocBody d={d} /></article>}</main>
+    {edit && d && <DocForm kind={d.kind} start={d} onClose={() => set(false)} />}</div>
 }
 
 function DocForm({ kind, start, folder = '', onClose }: { kind: string; start?: FullDoc; folder?: string; onClose: () => void }) {

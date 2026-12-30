@@ -11,7 +11,7 @@ import { PageAudience, useAudience } from './Audience.tsx'
 import { Bell } from './Bell.tsx'
 import { TaskDialog } from './Tasks.tsx'
 import { CourseDialog } from './Training.tsx'
-import { DocDialog } from './blocks/docs.tsx'
+import { DocPage, openDoc } from './blocks/docs.tsx'
 import { ProposalsDialog } from './Discipline.tsx'
 import { CommandPalette } from './Palette.tsx'
 import { Sidebar } from './Sidebar.tsx'
@@ -68,6 +68,7 @@ function Company({ wid, boot, reboot }: { wid: string; boot: Boot; reboot: () =>
   if (error) return <Empty action={<Link className="btn soft" href="/">{t('Go back')}</Link>}>{error}</Empty>
   if (!ctx || !ws) return <Loading />
   return <OnlineCtx.Provider value={here}><WsCtx.Provider value={ctx}><div key={ws.language + JSON.stringify(ws.words)} className="lang-root">{ws.me.viewing && <div className="viewing" role="status"><span>{t('You are seeing the dashboard as {name}', { name: ws.me.viewing })}</span><button type="button" onClick={() => { setViewAs(''); location.assign(`/c/${ws.id}/settings/permissions`) }}>{t('Back to yourself')}</button></div>}{ws.storage.failing && !ws.setupStep && <Link className="viewing db-warn" href={`/c/${ws.id}/settings/database`}>{t('Your database does not answer. Changes wait here until it does.')}</Link>}{ws.setupStep && ctx.can('admin') ? <Setup boot={boot} /> : ws.storage.required && !ws.storage.kind ? <DatabaseGate /> : <Switch>
+    <Route path="/c/:wid/doc/:id">{(p) => <DocPage key={p.id} id={p.id} />}</Route>
     <Route path="/c/:wid/edit/:pid">{(p) => <EditPage id={p.pid} />}</Route>
     <Route path="/c/:wid/forms/:fid/design">{(p) => <FormDesign id={p.fid} />}</Route>
     <Route path="/c/:wid/menu-editor"><MenuPage boot={boot} /></Route>
@@ -99,9 +100,9 @@ function MenuPage({ boot }: { boot: Boot }) {
 
 function Shell({ boot }: { boot: Boot }) {
   const { ws, can } = useWs(), [path, go] = useLocation(), [slim, setSlim] = useState(() => { try { return localStorage.slim === '1' } catch { return false } })
-  const [drawer, setDrawer] = useState(false), [doc, setDoc] = useState(''), [task, setTask] = useState(''), [course, setCourse] = useState(''), [search, setSearch] = useState(false), [proposals, setProposals] = useState(false), [audience, setAudience] = useState(false), says = useAudience()
+  const [drawer, setDrawer] = useState(false), [task, setTask] = useState(''), [course, setCourse] = useState(''), [search, setSearch] = useState(false), [proposals, setProposals] = useState(false), [audience, setAudience] = useState(false), says = useAudience()
   useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearch((x) => !x) } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [])
-  const bell = <Bell onDoc={setDoc} onTask={setTask} onCourse={setCourse} onProposals={() => setProposals(true)} />
+  const bell = <Bell onDoc={(id) => openDoc(ws.id, id)} onTask={setTask} onCourse={setCourse} onProposals={() => setProposals(true)} />
   const place = path.split('/').slice(0, 5).join('/')
   useEffect(() => { setDrawer(false); scrollTo(0, 0) }, [place])
   const [, , , slug, tab, sub] = path.split('/'), inSettings = slug === 'settings' || slug === 'forms', style = ws.nav.style, who = slug === 'people' && /^\d+$/.test(tab ?? '') ? Number(tab) : 0
@@ -117,7 +118,6 @@ function Shell({ boot }: { boot: Boot }) {
     {audience && page && <PageAudience key={page.id} page={page} onClose={() => setAudience(false)} />}
     {proposals && <ProposalsDialog onClose={() => setProposals(false)} />}
     {task && <TaskDialog id={task} onClose={() => setTask('')} />}{course && <CourseDialog id={course} onClose={() => setCourse('')} />}
-    {doc && <DocDialog id={doc} onClose={() => setDoc('')} />}
-    {search && <CommandPalette onClose={() => setSearch(false)} onPerson={(id) => go(`/c/${ws.id}/people/${id}`)} onDoc={setDoc} />}
+    {search && <CommandPalette onClose={() => setSearch(false)} onPerson={(id) => go(`/c/${ws.id}/people/${id}`)} onDoc={(id) => openDoc(ws.id, id)} />}
   </div>
 }
