@@ -14,6 +14,8 @@ async function call(url: string, init: RequestInit = {}) {
     catch { throw new RobloxError('Roblox did not answer. Try again in a moment.') }
     if (res.ok) return res.json() as Promise<any>
     if (res.status === 429 && attempt < 3) { await new Promise((r) => setTimeout(r, 1500 * 2 ** attempt)); continue }
+    // The log says what Roblox answered; the person only gets a sentence. The query is left out because it can carry an account.
+    console.error(`Roblox ${res.status} on ${init.method ?? 'GET'} ${url.split('?')[0]}: ${(await res.text().catch(() => '')).slice(0, 200)}`)
     if (res.status === 404 || res.status === 400) throw new RobloxError('Roblox could not find that.', 404)
     if (res.status === 401 || res.status === 403) throw new RobloxError('Roblox refused. Check that the API key is valid and has enough permissions in the group.', 403)
     throw new RobloxError(`Roblox answered with an error (${res.status}).`)

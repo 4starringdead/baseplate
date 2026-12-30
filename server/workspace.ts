@@ -109,12 +109,15 @@ export async function sync(wid: string) {
     const groupId = get('SELECT group_id FROM workspaces WHERE id=?', wid)!.group_id
     const roles = await roblox.groupRoles(groupId)
     const book = readBook(wid), open = new Set([...book.roles.filter((r) => r.perms.length).map((r) => r.id), ...book.teams.flatMap((t) => t.roles)])
-    const people = new Map<number, Person & { roles: string[] }>()
-    for (const r of roles.filter((r) => open.has(r.id)))
-      for (const p of await roblox.roleMembers(groupId, r.id)) {
+    const people = new Map<number, Person & { roles: string[] }>(), unread = new Set<string>()
+    for (const r of roles.filter((r) => open.has(r.id))) {
+      // Roblox can refuse to list one rank. The rest still load, and whoever had that rank keeps what they had.
+      const held = await roblox.roleMembers(groupId, r.id).catch((e) => { if (e.status !== 404) throw e; unread.add(r.id); return [] })
+      for (const p of held) {
         const seen = people.get(p.id)
         if (seen) seen.roles.push(r.id); else people.set(p.id, { ...p, roles: [r.id] })
       }
+    }
     for (const id of namedPeople(book)) if (!people.has(id)) {
       const held = await roblox.userRoles(id, groupId), u = get('SELECT * FROM users WHERE id=?', id)
       if (held.length && u) people.set(id, { id, username: u.username, displayName: u.display_name, avatar: '', roles: held })
@@ -123,7 +126,10 @@ export async function sync(wid: string) {
     const owner = get('SELECT owner_id FROM workspaces WHERE id=?', wid)!.owner_id
     tx(() => {
       saveRoles(wid, roles)
-      for (const m of all('SELECT user_id FROM members WHERE wid=?', wid)) if (!people.has(m.user_id) && m.user_id !== owner) run('DELETE FROM members WHERE wid=? AND user_id=?', wid, m.user_id)
+      for (const m of all('SELECT user_id, roles FROM members WHERE wid=?', wid)) {
+        const kept = (JSON.parse(m.roles) as string[]).filter((r) => unread.has(r)), p = people.get(m.user_id)
+        if (p) p.roles.push(...kept); else if (!kept.length && m.user_id !== owner) run('DELETE FROM members WHERE wid=? AND user_id=?', wid, m.user_id)
+      }
       for (const p of people.values()) {
         savePerson({ ...p, avatar: pics.get(p.id) ?? '' })
         run('INSERT INTO members VALUES(?,?,?) ON CONFLICT DO UPDATE SET roles=excluded.roles', wid, p.id, JSON.stringify(p.roles))

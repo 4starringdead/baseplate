@@ -16,7 +16,7 @@ const ROLES = [{ id: 1, name: 'Member', rank: 1 }, { id: 2, name: 'Crew', rank: 
 const USERS: Record<number, { name: string; role: number }> = { 10: { name: 'boss', role: 4 }, 20: { name: 'mia', role: 3 }, 30: { name: 'leo', role: 2 }, 40: { name: 'guest', role: 1 } }
 const calls: { url: string; body?: any }[] = []
 const realFetch = globalThis.fetch
-let down = false
+let down = false, broken = 0
 const abouts: Record<number, string> = {}
 globalThis.fetch = (async (input: any, init?: any) => {
   const url = String(input), json = (x: unknown) => Response.json(x)
@@ -29,6 +29,7 @@ globalThis.fetch = (async (input: any, init?: any) => {
   if (url.endsWith('/usernames/users')) { const n = JSON.parse(init.body).usernames[0]; return json({ data: Object.entries(USERS).filter(([, u]) => u.name === n).map(([id]) => ({ id: +id })) }) }
   if ((m = url.match(/users\.roblox\.com\/v1\/users\/(\d+)/))) return json({ id: +m[1], name: USERS[+m[1]].name, displayName: USERS[+m[1]].name })
   if ((m = url.match(/v2\/users\/(\d+)\/groups/))) return json({ data: [{ group: { id: 777 }, role: ROLES[USERS[+m[1]].role - 1] }] })
+  if (broken && url.includes(`/roles/${broken}/users`)) return new Response('{}', { status: 400 })
   if ((m = url.match(/roles\/(\d+)\/users/))) return json({ data: Object.entries(USERS).filter(([, u]) => u.role === +m![1]).map(([id, u]) => ({ userId: +id, username: u.name, displayName: u.name })) })
   if (url.endsWith('/groups/777/roles')) return json({ roles: ROLES })
   if (url.includes('thumbnails')) return json({ data: [] })
@@ -97,6 +98,14 @@ test('a phrase in the profile opens the account when there is an API key', async
   assert.equal((await b.req('POST', '/auth/phrase/check')).status, 200)
   assert.equal((await b.req('GET', '/boot')).data.user.id, 30)
   assert.equal((await boss.req('PUT', w + '/integrations', { robloxKey: '' })).status, 200)
+})
+
+test('a rank Roblox cannot list does not stop the others or lock anyone out', async () => {
+  broken = 2
+  await sync(w.slice(3))
+  broken = 0
+  assert.equal((await leo.req('GET', w)).status, 200, 'someone in that rank stays in')
+  assert.equal((await mia.req('GET', w)).status, 200)
 })
 
 test('only ranks with access get in', async () => {
