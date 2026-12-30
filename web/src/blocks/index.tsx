@@ -1,5 +1,5 @@
 // The catalog of blocks. To add one: write its component, describe it here and add its name to BLOCK_TYPES in shared/types.ts.
-import { AlarmClock, BadgeCheck, Building2, GraduationCap, ListChecks, Cake, CalendarRange, ChartNoAxesColumn, ChartPie, CircleCheckBig, Clock, FileClock, Flame, Gavel, Goal, Globe, Hourglass, Link2, ListOrdered, Medal, Megaphone, Network, NotebookText, PenLine, Pin, Signature, TrendingUp, UserPlus, UsersRound, Vote, ClipboardList, ClipboardPen, ChartColumn, CalendarDays, CalendarOff, FileText, Hash, Image, LayoutList, MessageSquareText, MousePointerClick, Play, Radio, Shapes, Star, Target, Trophy, Type, Users, type LucideIcon } from 'lucide-react'
+import { ClipboardCheck, AlarmClock, BadgeCheck, Building2, GraduationCap, ListChecks, Cake, CalendarRange, ChartNoAxesColumn, ChartPie, CircleCheckBig, Clock, FileClock, Flame, Gavel, Goal, Globe, Hourglass, Link2, ListOrdered, Medal, Megaphone, Network, NotebookText, PenLine, Pin, Signature, TrendingUp, UserPlus, UsersRound, Vote, ClipboardList, ClipboardPen, ChartColumn, CalendarDays, CalendarOff, FileText, Hash, Image, LayoutList, MessageSquareText, MousePointerClick, Play, Radio, Shapes, Star, Target, Trophy, Type, Users, type LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Block, BlockType } from '../../../shared/types.ts'
 import { ActivityBlock, LeaderboardBlock, OnlineBlock, StaffBlock, StatBlock, WallBlock } from './team.tsx'
@@ -10,6 +10,7 @@ import { FormBlock, FormsBlock } from './forms.tsx'
 import type { BlockProps } from './kit.tsx'
 import { AnswersBlock, BirthdaysBlock, CalendarBlock, CalloutBlock, CareerBlock, ClockBlock, CountdownBlock, GoalBlock, GroupsBlock, HeatmapBlock, HostsBlock, HoursBlock, LinksBlock, ListChartBlock, NewcomersBlock, NextSessionBlock, OrgBlock, PinnedBlock, PollBlock, QuotaDoneBlock, RanksBlock, RichBlock, SignaturesBlock, SpotlightBlock, TimesBlock, TopEntriesBlock, ToSignBlock } from './widgets.tsx'
 import { DepartmentsBlock } from '../Departments.tsx'
+import { ReportBlock } from '../Report.tsx'
 import { TasksBlock } from '../Tasks.tsx'
 import { CoursesBlock } from '../Training.tsx'
 import { ReadyBlock } from '../Promotion.tsx'
@@ -56,6 +57,7 @@ export const SPECS: Record<BlockType, Spec> = {
   proposals: { label: 'Rank proposals', icon: TrendingUp, group: 'Staff', view: ProposalsBlock, w: 12, h: 12, props: { view: 'pending' }, controls: [...TITLE, { key: 'view', label: 'Show', kind: 'choice', options: [['pending', 'Pending'], ['all', 'All']] }] },
   ready: { label: 'Ready to go up', icon: BadgeCheck, group: 'Staff', view: ReadyBlock, w: 12, h: 12, props: { close: true }, controls: [...TITLE, { key: 'close', label: 'Also show who is close', kind: 'toggle' }] },
   departments: { label: 'Departments', icon: Building2, group: 'Staff', view: DepartmentsBlock, w: 24, h: 12, props: { scope: 'all' }, controls: [...TITLE, { key: 'scope', label: 'Show', kind: 'choice', options: [['all', 'All'], ['mine', 'Mine']] }] },
+  report: { label: 'Weekly report', icon: ClipboardCheck, group: 'Activity', view: ReportBlock, w: 12, h: 11, props: {}, controls: TITLE },
   tasks: { label: 'Tasks', icon: ListChecks, group: 'Tasks and training', view: TasksBlock, w: 12, h: 13, props: { view: 'list', scope: 'mine' }, controls: [...TITLE, { key: 'view', label: 'View', kind: 'choice', options: [['list', 'List'], ['board', 'Board']] }, { key: 'scope', label: 'Open with', kind: 'choice', options: [['mine', 'Mine'], ['all', 'All I can see']] }] },
   courses: { label: 'Courses', icon: GraduationCap, group: 'Tasks and training', view: CoursesBlock, w: 24, h: 14, props: { show: 'all' }, controls: [...TITLE, { key: 'show', label: 'Show', kind: 'choice', options: [['all', 'All'], ['left', 'Only the ones left to do']] }] },
   sanctions: { label: 'Active sanctions', icon: Gavel, group: 'Staff', view: SanctionsBlock, w: 12, h: 12, props: {}, controls: TITLE },

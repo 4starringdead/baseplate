@@ -121,6 +121,14 @@ CREATE TABLE course_people(course_id TEXT NOT NULL REFERENCES courses(id) ON DEL
 }, `
 ALTER TABLE doc_folders ADD COLUMN banner TEXT NOT NULL DEFAULT '';
 ALTER TABLE notices ADD COLUMN note TEXT NOT NULL DEFAULT '';
+`, `
+CREATE TABLE doc_versions(id TEXT PRIMARY KEY, doc_id TEXT NOT NULL REFERENCES docs(id) ON DELETE CASCADE, title TEXT NOT NULL, body TEXT NOT NULL, url TEXT NOT NULL DEFAULT '', user_id INTEGER NOT NULL REFERENCES users(id), at INTEGER NOT NULL);
+CREATE INDEX doc_versions_doc ON doc_versions(doc_id, at);
+ALTER TABLE workspaces ADD COLUMN report TEXT NOT NULL DEFAULT '';
+ALTER TABLE quotas ADD COLUMN at INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE staff_seen(wid TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id), at INTEGER NOT NULL, PRIMARY KEY(wid,user_id));
+CREATE TABLE automations(id TEXT PRIMARY KEY, wid TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, name TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, trigger TEXT NOT NULL, roles TEXT NOT NULL DEFAULT '[]', actions TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), at INTEGER NOT NULL, paused TEXT NOT NULL DEFAULT '');
+CREATE TABLE automation_runs(automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id), key TEXT NOT NULL, at INTEGER NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', PRIMARY KEY(automation_id,user_id,key));
 `]
 
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version

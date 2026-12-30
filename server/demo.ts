@@ -91,5 +91,12 @@ export function seed() {
     for (const [u, a, b, d] of [[7, 'Crew', 'Supervisor', 3], [9, 'Trainee', 'Crew', 9], [4, 'Supervisor', 'Manager', 21]] as const) run('INSERT INTO staff_log(id,wid,user_id,author_id,kind,body,at) VALUES(?,?,?,?,?,?,?)', newId(), w, u, 1, 'rank', `${a} → ${b}`, now - d * D)
     const poll = all('SELECT blocks FROM pages WHERE wid=?', w).flatMap((p) => JSON.parse(p.blocks)).find((b) => b.type === 'poll')
     if (poll) for (let i = 2; i < 13; i++) run('INSERT INTO poll_votes VALUES(?,?,?,?)', w, poll.id, i, poll.props.options.split('\n')[[1, 1, 0, 1, 2, 1, 0, 1, 2, 1, 0][i - 2]])
+    // A document with a past, and rules already working.
+    const book = get("SELECT * FROM docs WHERE wid=? AND kind='doc' AND body LIKE '# %' LIMIT 1", w)
+    if (book) for (const [k, u, d, text] of [['a', 3, 34, pick('# Welcome\n\nYour first week:\n\n1. Attend a training\n2. Claim your first shift', '# Te damos la bienvenida\n\nTu primera semana:\n\n1. Asiste a un entrenamiento\n2. Reserva tu primer turno')], ['b', 2, 12, book.body.split('\n').slice(0, -1).join('\n')]] as const) run('INSERT INTO doc_versions(id,doc_id,title,body,user_id,at) VALUES(?,?,?,?,?,?)', newId() + k, book.id, book.title, text, u, now - d * D)
+    for (const m of all('SELECT user_id FROM members WHERE wid=?', w)) run('INSERT INTO staff_seen(wid,user_id,at) VALUES(?,?,0)', w, m.user_id)
+    const rule = (id: string, name: string, trigger: object, actions: object[]) => run('INSERT INTO automations(id,wid,name,trigger,actions,user_id,at) VALUES(?,?,?,?,?,1,?)', id, w, name, JSON.stringify({ n: 0, id: '', ...trigger }), JSON.stringify(actions.map((x) => ({ id: '', text: '', days: 0, roles: [], ...x }))), now - 20 * D)
+    rule('r1', t('Welcome'), { kind: 'joined' }, [{ kind: 'message', text: t('Welcome to the team, {name}! Start with the documents and the training.') }, { kind: 'task', text: pick('Read the handbook', 'Leer el manual'), days: 7 }])
+    for (const [u, d] of [[14, 9], [13, 2]]) run("INSERT INTO automation_runs(automation_id,user_id,key,at,state) VALUES('r1',?,'x',?,'ok')", u, now - d * D)
   })
 }

@@ -12,7 +12,7 @@ export const BLOCK_TYPES = [
   'text', 'image', 'shape', 'button', 'wall', 'sessions', 'quotas', 'activity',
   'leaderboard', 'notices', 'staff', 'docs', 'collection', 'stat', 'icon', 'video', 'form', 'forms', 'online',
   'rich', 'callout', 'countdown', 'clock', 'links', 'poll', 'pinned', 'heatmap', 'goal', 'hours', 'groups', 'quota-done', 'next-session', 'hosts', 'calendar',
-  'birthdays', 'newcomers', 'org', 'ranks', 'spotlight', 'times', 'career', 'to-sign', 'signatures', 'answers', 'list-chart', 'top-entries', 'proposals', 'sanctions', 'ready', 'tasks', 'courses', 'departments',
+  'birthdays', 'newcomers', 'org', 'ranks', 'spotlight', 'times', 'career', 'to-sign', 'signatures', 'answers', 'list-chart', 'top-entries', 'proposals', 'sanctions', 'ready', 'tasks', 'courses', 'departments', 'report',
 ] as const
 export type BlockType = (typeof BLOCK_TYPES)[number]
 /** Blocks that show one of the company's lists. */
@@ -194,6 +194,7 @@ export const PERMS = [
   { key: 'look', group: 'Design', label: 'Edit colors, fonts and texts' },
   { key: 'company', group: 'Workspace', label: 'Edit name, language and time zone' },
   { key: 'permissions', group: 'Workspace', label: 'Give the permissions they already have to people below them' },
+  { key: 'automations', group: 'Workspace', label: 'Create automations. They act with the permissions of whoever writes them' },
   { key: 'integrations', group: 'Workspace', label: 'Change keys and webhooks' },
   { key: 'audit', group: 'Workspace', label: 'Read the log' },
   { key: 'admin', group: 'Workspace', label: 'Full control: every permission above' },

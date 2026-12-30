@@ -1,6 +1,8 @@
 import { DatabaseSettings } from './Storage.tsx'
 import { SanctionSettings } from './Discipline.tsx'
 import { PromotionSettings } from './Promotion.tsx'
+import { Automations } from './Automations.tsx'
+import { ReportSettings } from './Report.tsx'
 import { MiniSettings } from './MiniSettings.tsx'
 import { TrackerSettings } from './Tracker.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -250,13 +252,14 @@ function Log() {
 }
 
 const Promotions = () => <PromotionSettings Save={SaveBar} />
+const Weekly = () => <ReportSettings Save={SaveBar} />
 const Sanctions = () => <SanctionSettings Save={SaveBar} />
 export function Settings({ tab }: { tab?: string }) {
   const { ws, can } = useWs(), base = `/c/${ws.id}`
   type Tab = [string, string, boolean, (() => React.ReactNode) | string]
   const groups: [string, Tab[]][] = [
     [t('Design'), [['look', t('Look'), can('look'), Look], ['sections', t('Sections'), can('design'), Sections], ['menu', t('Menu'), can('design'), `${base}/menu-editor`], ['words', t('Texts'), can('look'), Words], ['entrance', t('Sign-in page'), ws.me.isOwner, Entrance]]],
-    [t('Team'), [['access', t('Who can enter'), can('permissions'), WhoEnters], ['permissions', t('Permissions'), can('permissions'), Permissions], ['departments', t('Departments'), can('permissions'), Departments], ['promotions', t('Promotions'), can('permissions'), Promotions], ['sanctions', t('Sanctions'), can('permissions'), Sanctions], ['types', t('Session types'), can('sessions.types'), Types], ['lists', t('Lists'), can('lists'), Lists], ['profiles', t('Profiles'), can('lists'), Profiles], ['small-forms', t('Small forms'), can('forms.manage'), MiniSettings], ['forms', t('Forms'), can('forms.manage'), `${base}/forms`]]],
+    [t('Team'), [['access', t('Who can enter'), can('permissions'), WhoEnters], ['permissions', t('Permissions'), can('permissions'), Permissions], ['departments', t('Departments'), can('permissions'), Departments], ['promotions', t('Promotions'), can('permissions'), Promotions], ['sanctions', t('Sanctions'), can('permissions'), Sanctions], ['automations', t('Automations'), can('automations'), Automations], ['report', t('Weekly report'), can('permissions'), Weekly], ['types', t('Session types'), can('sessions.types'), Types], ['lists', t('Lists'), can('lists'), Lists], ['profiles', t('Profiles'), can('lists'), Profiles], ['small-forms', t('Small forms'), can('forms.manage'), MiniSettings], ['forms', t('Forms'), can('forms.manage'), `${base}/forms`]]],
     [t('Company'), [['general', t('General'), can('company'), General], ['database', t('Database'), ws.me.isOwner && !ws.me.viewing, DatabaseSettings], ['game', t('Your game'), can('integrations'), TrackerSettings], ['integrations', t('Integrations'), can('integrations'), Integrations], ['log', t('Log'), can('audit'), Log]]],
   ]
   const mine = groups.map(([g, l]) => [g, l.filter((x) => x[2])] as const).filter(([, l]) => l.length), pages = mine.flatMap(([, l]) => l).filter((x) => typeof x[3] !== 'string'), now = pages.find((x) => x[0] === tab) ?? pages[0]

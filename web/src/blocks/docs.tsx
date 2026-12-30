@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'wouter'
-import { ArrowUpRight, ChevronRight, FilePlus2, FileText, Folder, FolderPlus, LayoutGrid, List, Pencil, PenLine, Printer, FileDown, Trash2 } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, FilePlus2, FileText, Folder, FolderPlus, LayoutGrid, List, Pencil, PenLine, Printer, FileDown, History, Trash2 } from 'lucide-react'
 import type { Person } from '../../../shared/types.ts'
 import { refreshAll, useData, useWs, viewAs } from '../api.ts'
 import { ago, t } from '../i18n.ts'
@@ -9,6 +9,7 @@ import { samples } from '../sample.ts'
 import { ask, Button, ColorField, Dialog, Empty, IconButton, ImageField, Long, RolePicker, Segments, Select, Skeleton, Text, toast } from '../ui.tsx'
 import { Load, Panel, Who, type BlockProps } from './kit.tsx'
 import { Md } from './team.tsx'
+import { HistoryDialog } from '../History.tsx'
 
 type Doc = { id: string; kind: string; title: string; url: string; excerpt?: string; folderId: string; roles: string[]; version: number; at: number; author: Person; signed: boolean }
 type FullDoc = Doc & { body: string; signatures: { done: { person: Person; at: number }[]; missing: Person[] } | null }
@@ -95,32 +96,34 @@ function DocBody({ d }: { d: FullDoc }) {
     {d.kind === 'policy' && <div className="sign">{d.signed ? <p>{t('You signed this policy.')}</p> : <Button kind={d.url ? 'soft' : 'main'} disabled={!!ws.me.viewing} onClick={async () => { await send(`/docs/${d.id}/sign`, 'POST', { version: d.version }); refreshAll(); toast(t('Signed')) }}><PenLine size={16} />{t('I have read it and I agree')}</Button>}</div>}
     {d.signatures && <section><h3>{t('Signatures')}</h3><p>{t('{a} signed, {b} missing', { a: d.signatures.done.length, b: d.signatures.missing.length })}</p><div className="faces">{d.signatures.missing.map((p) => <Who key={p.id} p={p} size={28} sub={t('Missing')} />)}</div></section>}</>
 }
-async function savePdf(wid: string, d: FullDoc) {
-  const r = await fetch(`/api/w/${wid}/docs/${d.id}/pdf`, viewAs ? { headers: { 'x-view-as': viewAs } } : undefined)
+export async function saveFile(wid: string, path: string, name: string) {
+  const r = await fetch(`/api/w/${wid}${path}`, viewAs ? { headers: { 'x-view-as': viewAs } } : undefined)
   if (!r.ok) throw new Error(t((await r.json().catch(() => ({}))).error ?? 'The PDF could not be made. Try again.'))
   const a = document.createElement('a'), url = URL.createObjectURL(await r.blob())
-  a.href = url; a.download = `${d.title.replace(/[\\/:*?"<>|]/g, ' ').trim() || 'document'}.pdf`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 30_000)
+  a.href = url; a.download = `${name.replace(/[\\/:*?"<>|]/g, ' ').trim() || 'document'}.pdf`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }
 const useRemove = (id: string, done: () => void) => { const { send } = useWs(); return async () => { if (!(await ask(t('Delete this document? This cannot be undone.')))) return; await send(`/docs/${id}`, 'DELETE'); refreshAll(); done() } }
 
 /** Only for managing links, which have no page of their own. */
 function DocDialog({ id, onClose }: { id: string; onClose: () => void }) {
-  const { can } = useWs(), data = useData<FullDoc>(`/docs/${id}`), [edit, set] = useState(false), remove = useRemove(id, onClose)
+  const { can } = useWs(), data = useData<FullDoc>(`/docs/${id}`), [edit, set] = useState(false), [past, setPast] = useState(false), remove = useRemove(id, onClose)
+  if (past && data.data) return <HistoryDialog id={id} policy={data.data.kind === 'policy'} onClose={() => setPast(false)} />
   if (edit && data.data) return <DocForm kind={data.data.kind} start={data.data} onClose={onClose} />
   return <Dialog wide title={data.data?.title ?? ''} onClose={onClose}><Load from={data}>{(d) => <><DocBody d={d} />
-    {can('docs.manage') && <div className="row between"><Button kind="danger" onClick={remove}>{t('Delete')}</Button><Button onClick={() => set(true)}><Pencil size={16} />{t('Edit')}</Button></div>}</>}</Load></Dialog>
+    {can('docs.manage') && <div className="row between"><Button kind="danger" onClick={remove}>{t('Delete')}</Button><span className="row"><Button kind="quiet" onClick={() => setPast(true)}><History size={16} />{t('History')}</Button><Button onClick={() => set(true)}><Pencil size={16} />{t('Edit')}</Button></span></div>}</>}</Load></Dialog>
 }
 
 /** A document on its own, to read it comfortably. */
 export function DocPage({ id }: { id: string }) {
-  const { ws, can } = useWs(), [, go] = useLocation(), data = useData<FullDoc>(`/docs/${id}`), d = data.data, [edit, set] = useState(false), section = ws.pages.find((p) => p.template === (d?.kind === 'policy' ? 'policies' : 'docs')), back = `/c/${ws.id}/${section?.slug ?? ''}`
+  const { ws, can } = useWs(), [, go] = useLocation(), data = useData<FullDoc>(`/docs/${id}`), d = data.data, [edit, set] = useState(false), [past, setPast] = useState(false), section = ws.pages.find((p) => p.template === (d?.kind === 'policy' ? 'policies' : 'docs')), back = `/c/${ws.id}/${section?.slug ?? ''}`
   const dirs = useFolders(d?.kind ?? 'doc').data ?? [], way = d ? trail(dirs, d.folderId) : [], banner = way.findLast((f) => f.banner), remove = useRemove(id, () => go(back))
   useEffect(() => { if (d) document.title = `${d.title} – ${ws.name}` }, [d?.title, ws])
   return <div className="doc-page"><header className="doc-bar"><Link href={back} className="company">{ws.theme.logo ? <img className="logo" src={ws.theme.logo} alt="" /> : <span className="logo">{ws.name[0]?.toUpperCase()}</span>}<b>{ws.name}</b></Link>
-    {d && <span className="row doc-tools">{d.body && <><Button small kind="quiet" onClick={() => print()}><Printer size={17} /><span>{t('Print')}</span></Button><Button small kind="quiet" onClick={() => savePdf(ws.id, d)}><FileDown size={17} /><span>{t('Export PDF')}</span></Button></>}{can('docs.manage') && !ws.me.viewing && <><IconButton label={t('Delete')} onClick={remove}><Trash2 size={18} /></IconButton><Button small onClick={() => set(true)}><Pencil size={16} />{t('Edit')}</Button></>}</span>}</header>
+    {d && <span className="row doc-tools">{d.body && <><Button small kind="quiet" onClick={() => print()}><Printer size={17} /><span>{t('Print')}</span></Button><Button small kind="quiet" onClick={() => saveFile(ws.id, `/docs/${d.id}/pdf`, d.title)}><FileDown size={17} /><span>{t('Export PDF')}</span></Button></>}{can('docs.manage') && <Button small kind="quiet" onClick={() => setPast(true)}><History size={17} /><span>{t('History')}</span></Button>}{can('docs.manage') && !ws.me.viewing && <><IconButton label={t('Delete')} onClick={remove}><Trash2 size={18} /></IconButton><Button small onClick={() => set(true)}><Pencil size={16} />{t('Edit')}</Button></>}</span>}</header>
     <main>{data.error && !d ? <Empty action={<Link className="btn soft" href={back}>{t('Go back')}</Link>}>{data.error}</Empty> : !d ? <Skeleton /> : <article>
       {banner && <div className={`doc-cover ${banner.banner!.kind === 'image' ? 'has-image' : ''}`} style={banner.banner!.kind === 'image' ? { backgroundImage: `url(${JSON.stringify(banner.banner!.image)})` } : { backgroundColor: banner.color }} aria-hidden />}
       {way.length > 0 && <p className="doc-in">{way.map((f) => f.name).join(' / ')}</p>}<h1>{d.title}</h1><p className="muted doc-by">{t('{who}, {when}', { who: d.author.displayName, when: ago(d.at) })}</p><DocBody d={d} /></article>}</main>
+    {past && d && <HistoryDialog id={d.id} policy={d.kind === 'policy'} onClose={() => setPast(false)} />}
     {edit && d && <DocForm kind={d.kind} start={d} onClose={() => set(false)} />}</div>
 }
 

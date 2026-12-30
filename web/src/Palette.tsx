@@ -1,7 +1,7 @@
 // Go anywhere and do anything from the keyboard: ⌘K or Ctrl K.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'wouter'
-import { ClipboardPen, CornerDownLeft, FileText, MessageSquareText, Palette as Paint, PanelLeft, Pencil, Search, Settings as Cog, Shield } from 'lucide-react'
+import { ChartColumn, Zap, ClipboardPen, CornerDownLeft, FileText, MessageSquareText, Palette as Paint, PanelLeft, Pencil, Search, Settings as Cog, Shield } from 'lucide-react'
 import type { Person } from '../../shared/types.ts'
 import { useWs } from './api.ts'
 import { t } from './i18n.ts'
@@ -33,6 +33,8 @@ export function CommandPalette({ onClose, onPerson, onDoc }: { onClose: () => vo
       ...(can('look') ? [{ id: 'look', group: t('Actions'), title: t('Change colors and fonts'), icon: <Paint size={18} />, go: go(`${base}/settings/look`) }] : []),
       ...(can('wall.post') && wall ? [{ id: 'post', group: t('Actions'), title: t('Write a post'), icon: <MessageSquareText size={18} />, go: go(`${base}/${wall.slug}`) }] : []),
       ...(can('permissions') ? [{ id: 'perm', group: t('Actions'), title: t('Permissions'), icon: <Shield size={18} />, go: go(`${base}/settings/permissions`) }] : []),
+      ...(can('activity.all') ? [{ id: 'report', group: t('Actions'), title: t('Weekly report'), icon: <ChartColumn size={18} />, go: go(`${base}/report`) }] : []),
+      ...(can('automations') ? [{ id: 'automations', group: t('Actions'), title: t('Automations'), icon: <Zap size={18} />, go: go(`${base}/settings/automations`) }] : []),
       ...(can('forms.manage') ? [{ id: 'forms', group: t('Actions'), title: t('Manage forms'), icon: <ClipboardPen size={18} />, go: go(`${base}/forms`) }] : []),
       ...(can('company') ? [{ id: 'general', group: t('Actions'), title: t('Settings'), icon: <Cog size={18} />, go: go(`${base}/settings`) }] : []),
       ...forms.map((f) => ({ id: f.id, group: t('Forms'), title: f.name, sub: f.pending ? t('{n} pending', { n: f.pending }) : undefined, icon: <ClipboardPen size={18} />, go: f.canReview ? go(`${base}/forms/${f.id}/answers`) : () => void open(`/f/${ws.id}/${f.slug}`) })),

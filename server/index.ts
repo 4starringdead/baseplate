@@ -1,3 +1,5 @@
+import { runAutomations } from './automations.ts'
+import { sendReports } from './report.ts'
 import { remindTasks } from './tasks.ts'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
@@ -65,7 +67,10 @@ if (process.env.NODE_ENV !== 'test') {
   })
   for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => { closeAll(); server.close(); void Promise.all([stopStorage(), new Promise((r) => setTimeout(r, 300))]).then(() => { db.close(); process.exit(0) }) })
   startStorage()
-  setTimeout(remindTasks, 8000); setInterval(remindTasks, 30 * 60_000)
+  const often = () => { remindTasks(); sendReports() }
+  setTimeout(often, 8000); setInterval(often, 30 * 60_000)
+  const rules = () => runAutomations().catch(console.error)
+  setTimeout(rules, 12_000); setInterval(rules, 5 * 60_000)
   if (!DEMO) {
     const everyone = () => all("SELECT id FROM workspaces").forEach((w) => syncSoon(w.id))
     setTimeout(everyone, 5000)

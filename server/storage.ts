@@ -19,7 +19,7 @@ const via = (parent: string, column: string) => `(SELECT p.wid FROM ${parent} p 
 const TABLES: Record<string, { key: string[]; wid: string }> = {
   users: { key: ['id'], wid: 'NULL' },
   workspaces: { key: ['id'], wid: 'r.id' },
-  ...Object.fromEntries(['collections', 'pages', 'posts', 'activity', 'quotas', 'notices', 'session_types', 'sessions', 'doc_folders', 'docs', 'staff_log', 'audit', 'media', 'teams', 'forms', 'notifications', 'sanctions', 'proposals', 'tasks', 'courses'].map((t) => [t, { key: ['id'], wid: 'r.wid' }])),
+  ...Object.fromEntries(['collections', 'pages', 'posts', 'activity', 'quotas', 'notices', 'session_types', 'sessions', 'doc_folders', 'docs', 'staff_log', 'audit', 'media', 'teams', 'forms', 'notifications', 'sanctions', 'proposals', 'tasks', 'courses', 'automations'].map((t) => [t, { key: ['id'], wid: 'r.wid' }])),
   roles: { key: ['wid', 'id'], wid: 'r.wid' }, members: { key: ['wid', 'user_id'], wid: 'r.wid' }, person_rules: { key: ['wid', 'user_id'], wid: 'r.wid' }, person_info: { key: ['wid', 'user_id'], wid: 'r.wid' }, outsiders: { key: ['wid', 'user_id'], wid: 'r.wid' }, rank_since: { key: ['wid', 'user_id'], wid: 'r.wid' }, poll_votes: { key: ['wid', 'block_id', 'user_id'], wid: 'r.wid' },
   games: { key: ['wid', 'place'], wid: 'r.wid' },
   records: { key: ['id'], wid: via('collections', 'collection_id') },
@@ -27,6 +27,9 @@ const TABLES: Record<string, { key: string[]; wid: string }> = {
   quota_marks: { key: ['quota_id', 'user_id', 'start'], wid: via('quotas', 'quota_id') },
   claims: { key: ['session_id', 'user_id'], wid: via('sessions', 'session_id') },
   course_people: { key: ['course_id', 'user_id'], wid: via('courses', 'course_id') },
+  automation_runs: { key: ['automation_id', 'user_id', 'key'], wid: via('automations', 'automation_id') },
+  doc_versions: { key: ['id'], wid: via('docs', 'doc_id') },
+  staff_seen: { key: ['wid', 'user_id'], wid: 'r.wid' },
   signatures: { key: ['doc_id', 'user_id'], wid: via('docs', 'doc_id') },
   page_versions: { key: ['id'], wid: via('pages', 'page_id') },
   reactions: { key: ['post_id', 'user_id', 'emoji'], wid: via('posts', 'post_id') },

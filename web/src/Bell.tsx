@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'wouter'
-import { Award, Building2, CalendarClock, Crown, GraduationCap, ListChecks, AtSign, Bell as BellIcon, CalendarCheck, CalendarOff, ClipboardPen, FileText, Gavel, Star, Ticket, TrendingUp } from 'lucide-react'
+import { ChartColumn, TriangleAlert, Zap, Award, Building2, CalendarClock, Crown, GraduationCap, ListChecks, AtSign, Bell as BellIcon, CalendarCheck, CalendarOff, ClipboardPen, FileText, Gavel, Star, Ticket, TrendingUp } from 'lucide-react'
 import { refreshTopic, useData, useWs } from './api.ts'
 import { ago, clock, isoDate, shortDate, t } from './i18n.ts'
 import { Empty, IconButton } from './ui.tsx'
@@ -30,6 +30,9 @@ function say({ kind, data: d }: Item): [React.ReactNode, string] {
     case 'sanction-off': return [<Gavel />, t('A sanction was taken back: {name}', { name: d.name })]
     case 'sanction-limit': return [<Gavel />, t('{who} has reached {n} points of sanctions', { who: d.who, n: d.n })]
     case 'sanction-reply': return [<Gavel />, t('{who} answered a sanction', { who: d.who })]
+    case 'report': return [<ChartColumn />, t('The report of the week of {date} is ready', { date: isoDate(d.from) })]
+    case 'auto': return [<Zap />, d.text]
+    case 'auto-paused': return [<TriangleAlert />, t('The automation “{name}” stopped: it was going to apply to {n} people at once', { name: d.name, n: d.n })]
     case 'claim': return [<Ticket />, t('{who} claimed {slot} in your session, {when}', { who: d.who, slot: d.slot, when: `${shortDate(+d.at)}, ${clock(+d.at)}` })]
     case 'policy': return [<FileText />, t('There is a policy to sign: {title}', { title: d.title })]
     case 'answer': return [<ClipboardPen />, d.who ? t('{who} answered {form}', { who: d.who, form: d.form }) : t('Someone answered {form}', { form: d.form })]
@@ -49,7 +52,7 @@ export function Bell({ onDoc, onTask, onCourse, onProposals }: { onDoc: (id: str
   const toggle = () => { set(!open); if (open && fresh && !ws.me.viewing) send('/notifications/seen', 'POST').then(() => refreshTopic('notifications')) }
   useEffect(() => { if (open || !fresh || !box.current?.dataset.was) return; send('/notifications/seen', 'POST').then(() => refreshTopic('notifications'), () => {}); delete box.current.dataset.was }, [open])
   useEffect(() => { if (open && box.current) box.current.dataset.was = '1' }, [open])
-  const follow = (x: Item) => { set(false); const [kind, id] = x.link.split(':'); if (kind === 'doc') onDoc(id); else if (kind === 'task') onTask(id); else if (kind === 'course') onCourse(id); else if (kind === 'proposals') onProposals(); else if (kind === 'person') go(`/c/${ws.id}/people/${id}`); else if (kind === 'form') go(`/c/${ws.id}/forms/${id}/answers`); else if (kind === 'apply') window.open(`/f/${ws.id}/${id}`); else if (x.kind === 'rank' || x.kind.startsWith('department')) go(`/c/${ws.id}/people/${ws.me.id}${x.kind === 'rank' ? '/history' : ''}`); else { const want = { mention: 'wall', notice: 'notices', 'notice-yes': 'notices', 'notice-no': 'notices', claim: 'sessions' }[x.kind], p = ws.pages.find((y) => y.template === want); if (p) go(`/c/${ws.id}/${p.slug}`) } }
+  const follow = (x: Item) => { set(false); const [kind, id] = x.link.split(':'); if (kind === 'doc') onDoc(id); else if (kind === 'task') onTask(id); else if (kind === 'course') onCourse(id); else if (kind === 'report') go(`/c/${ws.id}/report/${id}`); else if (kind === 'automations') go(`/c/${ws.id}/settings/automations`); else if (x.kind === 'auto' && kind !== 'person') return; else if (kind === 'proposals') onProposals(); else if (kind === 'person') go(`/c/${ws.id}/people/${id}`); else if (kind === 'form') go(`/c/${ws.id}/forms/${id}/answers`); else if (kind === 'apply') window.open(`/f/${ws.id}/${id}`); else if (x.kind === 'rank' || x.kind.startsWith('department')) go(`/c/${ws.id}/people/${ws.me.id}${x.kind === 'rank' ? '/history' : ''}`); else { const want = { mention: 'wall', notice: 'notices', 'notice-yes': 'notices', 'notice-no': 'notices', claim: 'sessions' }[x.kind], p = ws.pages.find((y) => y.template === want); if (p) go(`/c/${ws.id}/${p.slug}`) } }
   return <div className="bell" ref={box}><IconButton label={fresh ? t('Notifications, {n} new', { n: fresh }) : t('Notifications')} aria-expanded={open} onClick={toggle}><BellIcon size={19} />{fresh > 0 && <span className="count">{fresh > 9 ? '9+' : fresh}</span>}</IconButton>
     {open && <div className="popover notices-pop"><h3>{t('Notifications')}</h3>{data.data?.length ? <ul>{data.data.map((x) => { const [icon, text] = say(x); return <li key={x.id}><button type="button" className={x.seen ? '' : 'fresh'} onClick={() => follow(x)}>{icon}<span>{text}<small>{ago(x.at)}</small></span></button></li> })}</ul> : <Empty>{t('You are up to date.')}</Empty>}</div>}</div>
 }

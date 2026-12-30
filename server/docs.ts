@@ -3,7 +3,7 @@ import type { Hono } from 'hono'
 import type { Audience } from '../shared/types.ts'
 import { fits } from './access.ts'
 import { limit } from './auth.ts'
-import { all, get, newId, run } from './db.ts'
+import { all, get, newId, run, tx } from './db.ts'
 import { color, fail, ids, oneOf, safeUrl, str } from './input.ts'
 import { tell } from './live.ts'
 import { allowed, audit, can, need, staff, type Ctx, type Env } from './workspace.ts'
@@ -132,15 +132,42 @@ export function docRoutes(ws: Hono<Env>) {
     audit(c, 'Wrote a document', d.title); toSign(c, id, d)
     return c.json({ id })
   })
+  /** Saves a document and keeps how it was. Moving it or changing who reads it is not a new version. */
+  const update = (c: Ctx, id: string, d: Pick<ReturnType<typeof input>, 'kind' | 'title' | 'body' | 'roles' | 'url' | 'folder'>) => {
+    const wid = c.get('w').id, old = get('SELECT title, body, url, user_id, at FROM docs WHERE id=? AND wid=?', id, wid) ?? fail('That document does not exist.', 404)
+    // A new text, or a link to somewhere else, needs new signatures. Moving it to another folder does not.
+    const fresh = old.body !== d.body || old.url !== d.url, other = fresh || old.title !== d.title
+    tx(() => {
+      if (other) {
+        run('INSERT INTO doc_versions(id,doc_id,title,body,url,user_id,at) VALUES(?,?,?,?,?,?,?)', newId(), id, old.title, old.body, old.url, old.user_id, old.at)
+        run('DELETE FROM doc_versions WHERE doc_id=? AND id NOT IN (SELECT id FROM doc_versions WHERE doc_id=? ORDER BY at DESC, rowid DESC LIMIT 60)', id, id)
+      }
+      run('UPDATE docs SET version=version+?, kind=?,title=?,body=?,roles=?,url=?,folder_id=? WHERE id=? AND wid=?', +fresh, d.kind, d.title, d.body, JSON.stringify(d.roles), d.url, d.folder, id, wid)
+      if (other) run('UPDATE docs SET user_id=?, at=? WHERE id=?', c.get('me').id, Date.now(), id)
+    })
+    return fresh
+  }
   ws.put('/docs/:id', async (c) => {
     need(c, 'docs.manage')
-    const d = input(c, await c.req.json()), id = c.req.param('id'), old = get('SELECT body, url FROM docs WHERE id=? AND wid=?', id, c.get('w').id) ?? fail('That document does not exist.', 404)
-    // A new text, or a link to somewhere else, needs new signatures. Moving it to another folder does not.
-    const fresh = old.body !== d.body || old.url !== d.url
-    run('UPDATE docs SET version=version+?, kind=?,title=?,body=?,roles=?,url=?,folder_id=?,user_id=?,at=? WHERE id=? AND wid=?', +fresh, d.kind, d.title, d.body, JSON.stringify(d.roles), d.url, d.folder, c.get('me').id, Date.now(), id, c.get('w').id)
-    if (fresh) toSign(c, id, d)
+    const d = input(c, await c.req.json()), id = c.req.param('id')
+    if (update(c, id, d)) toSign(c, id, d)
     audit(c, 'Edited a document', d.title)
     return c.json({ id })
+  })
+  /** Every version, newest first. The first one is how it is now. */
+  ws.get('/docs/:id/versions', (c) => {
+    need(c, 'docs.manage')
+    const id = c.req.param('id'), wid = c.get('w').id
+    return c.json(all(`SELECT v.*, u.username, u.display_name, u.avatar FROM (SELECT '' id, title, body, url, user_id, at, 1 now, 0 r FROM docs WHERE id=? AND wid=? UNION ALL SELECT x.id, x.title, x.body, x.url, x.user_id, x.at, 0, x.rowid FROM doc_versions x JOIN docs d ON d.id=x.doc_id WHERE x.doc_id=? AND d.wid=?) v JOIN users u ON u.id=v.user_id ORDER BY now DESC, at DESC, r DESC`, id, wid, id, wid)
+      .map((r) => ({ id: r.id, title: r.title, body: r.body, url: r.url, at: r.at, person: person(r) })))
+  })
+  ws.post('/docs/:id/versions/:vid', (c) => {
+    need(c, 'docs.manage')
+    const id = c.req.param('id'), r = get('SELECT * FROM docs WHERE id=? AND wid=?', id, c.get('w').id) ?? fail('That document does not exist.', 404), v = get('SELECT * FROM doc_versions WHERE id=? AND doc_id=?', c.req.param('vid'), id) ?? fail('That version no longer exists.', 404)
+    const d = { kind: r.kind, title: v.title, body: v.body, url: v.url, roles: JSON.parse(r.roles), folder: r.folder_id }
+    if (update(c, id, d)) toSign(c, id, d as ReturnType<typeof input>)
+    audit(c, 'Brought back a version of a document', v.title)
+    return c.json({ ok: true })
   })
   ws.delete('/docs/:id', (c) => { need(c, 'docs.manage'); run('DELETE FROM docs WHERE id=? AND wid=?', c.req.param('id'), c.get('w').id); audit(c, 'Deleted a document'); return c.json({ ok: true }) })
   ws.post('/docs/:id/sign', async (c) => {

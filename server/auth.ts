@@ -30,7 +30,12 @@ export function signIn(c: Context, userId: number) {
   setCookie(c, 'bp_session', token, { ...cookie, maxAge: MONTH / 1000 })
 }
 
+// Automations use our own API as the person who wrote them. The key is new on every start and never leaves this process.
+const INSIDE = randomBytes(32).toString('base64url')
+export const actAs = (id: number) => ({ 'x-inside': `${id}.${INSIDE}` })
 export function currentUser(c: Context): (Person & { instanceOwner: boolean }) | null {
+  const inside = c.req.header('x-inside')
+  if (inside) { const [id, key] = inside.split('.'), u = sameSecret(key ?? '', INSIDE) ? get('SELECT * FROM users WHERE id=?', Number(id)) : undefined; return u ? { id: u.id, username: u.username, displayName: u.display_name, avatar: u.avatar, instanceOwner: !!u.instance_owner } : null }
   const token = getCookie(c, 'bp_session')
   const u = token
     ? get('SELECT u.* FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires_at>?', sha(token), Date.now())

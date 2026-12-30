@@ -13,6 +13,7 @@ import { TaskDialog } from './Tasks.tsx'
 import { CourseDialog } from './Training.tsx'
 import { DocPage, openDoc } from './blocks/docs.tsx'
 import { ProposalsDialog } from './Discipline.tsx'
+import { ReportPage } from './Report.tsx'
 import { CommandPalette } from './Palette.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { SignIn } from './SignIn.tsx'
@@ -69,6 +70,7 @@ function Company({ wid, boot, reboot }: { wid: string; boot: Boot; reboot: () =>
   if (!ctx || !ws) return <Loading />
   return <OnlineCtx.Provider value={here}><WsCtx.Provider value={ctx}><div key={ws.language + JSON.stringify(ws.words)} className="lang-root">{ws.me.viewing && <div className="viewing" role="status"><span>{t('You are seeing the dashboard as {name}', { name: ws.me.viewing })}</span><button type="button" onClick={() => { setViewAs(''); location.assign(`/c/${ws.id}/settings/permissions`) }}>{t('Back to yourself')}</button></div>}{ws.storage.failing && !ws.setupStep && <Link className="viewing db-warn" href={`/c/${ws.id}/settings/database`}>{t('Your database does not answer. Changes wait here until it does.')}</Link>}{ws.setupStep && ctx.can('admin') ? <Setup boot={boot} /> : ws.storage.required && !ws.storage.kind ? <DatabaseGate /> : <Switch>
     <Route path="/c/:wid/doc/:id">{(p) => <DocPage key={p.id} id={p.id} />}</Route>
+    <Route path="/c/:wid/report/:week?">{(p) => <ReportPage week={p.week} />}</Route>
     <Route path="/c/:wid/edit/:pid">{(p) => <EditPage id={p.pid} />}</Route>
     <Route path="/c/:wid/forms/:fid/design">{(p) => <FormDesign id={p.fid} />}</Route>
     <Route path="/c/:wid/menu-editor"><MenuPage boot={boot} /></Route>

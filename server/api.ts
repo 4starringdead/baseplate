@@ -13,6 +13,8 @@ import { auth, currentUser, limit, needsOwner, profileKey, savePerson } from './
 import { blocks, color, date, fail, fields, icon, ids, int, list, nav, oneOf, pageLook, record, safeUrl, signIn, str, theme, words } from './input.ts'
 import { courseRoutes } from './courses.ts'
 import { departmentRoutes, headOf, leadersOf, leads } from './departments.ts'
+import { automationRoutes, wake } from './automations.ts'
+import { reportRoutes } from './report.ts'
 import { taskRoutes } from './tasks.ts'
 import { peopleRoutes } from './people.ts'
 import { canPropose, canSanction, disciplineRoutes } from './discipline.ts'
@@ -90,7 +92,7 @@ ws.use('*', async (c, next) => {
 ws.use('*', async (c, next) => {
   await next()
   const topic = c.req.path.split('/')[4] ?? ''
-  if (c.req.method !== 'GET' && c.res.ok && !['here', 'notifications', 'upload'].includes(topic)) changed(c.get('w').id, topic || 'workspace', c.req.header('x-client'))
+  if (c.req.method !== 'GET' && c.res.ok && !['here', 'notifications', 'upload'].includes(topic)) { changed(c.get('w').id, topic || 'workspace', c.req.header('x-client')); wake(c.get('w').id) }
 })
 
 const readPage = (r: any): Page => ({ id: r.id, slug: r.slug, name: r.name, icon: r.icon, template: r.template, roles: JSON.parse(r.roles), hidden: !!r.hidden, position: r.position, blocks: JSON.parse(r.blocks), look: JSON.parse(r.look), editors: JSON.parse(r.editors), rev: r.rev })
@@ -547,7 +549,7 @@ async function quotaInput(c: Ctx) {
   const v = await c.req.json()
   return [str(v.name, 'Name', 80), oneOf(v.metric, ['minutes', 'hosted', 'attended', 'manual'], 'Goal'), int(v.target, 'Target', 1, 100000), str(v.unit ?? '', 'Unit', 30, 0), oneOf(v.period, ['week', 'month'], 'Period'), JSON.stringify(ids(v.roles))] as const
 }
-ws.post('/quotas', async (c) => { const q = await quotaInput(c); run('INSERT INTO quotas(name,metric,target,unit,period,roles,id,wid) VALUES(?,?,?,?,?,?,?,?)', ...q, newId(), c.get('w').id); audit(c, 'Created a quota', q[0]); return c.json({ ok: true }) })
+ws.post('/quotas', async (c) => { const q = await quotaInput(c); run('INSERT INTO quotas(name,metric,target,unit,period,roles,id,wid,at) VALUES(?,?,?,?,?,?,?,?,?)', ...q, newId(), c.get('w').id, Date.now()); audit(c, 'Created a quota', q[0]); return c.json({ ok: true }) })
 ws.put('/quotas/:id', async (c) => { const q = await quotaInput(c); run('UPDATE quotas SET name=?,metric=?,target=?,unit=?,period=?,roles=? WHERE id=? AND wid=?', ...q, c.req.param('id'), c.get('w').id); audit(c, 'Edited a quota', q[0]); return c.json({ ok: true }) })
 ws.delete('/quotas/:id', (c) => { need(c, 'quotas.manage'); run('DELETE FROM quotas WHERE id=? AND wid=?', c.req.param('id'), c.get('w').id); audit(c, 'Deleted a quota'); return c.json({ ok: true }) })
 
@@ -802,6 +804,8 @@ ws.get('/search', (c) => {
 })
 
 peopleRoutes(ws, { minutes, canRank, quotas: (w, people, c) => progress(w, people, c).filter((q) => q.people.length), more: (c, p) => { const see = can(c, 'staff.sanction') || can(c, 'staff.notes'), mine = p.id === c.get('me').id; return { leads: leads(c, p), canAssign: mayAssign(c, p), canSanction: canSanction(c, p), canPropose: canPropose(c, p), sanctions: see || (mine && c.get('w').discipline.show), suspended: see ? p.suspended : 0 } } })
+reportRoutes(ws, { minutes, progress })
+automationRoutes(ws, { progress, send: async (path, init) => api.request(path, init) })
 widgetRoutes(ws, { minutes, quotas: progress })
 liveRoutes(ws)
 designRoutes(ws, freeSlug)

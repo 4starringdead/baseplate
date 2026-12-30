@@ -790,3 +790,90 @@ test('documents can be downloaded as a PDF, only by who can read them', async ()
   const r = await pdf(boss); assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'application/pdf'); assert.match(r.headers.get('content-disposition')!, /filename\*=UTF-8''Gu%C3%ADa%20LR%20MR%20x\.pdf/)
   assert.equal(Buffer.from(await r.arrayBuffer()).subarray(0, 5).toString(), '%PDF-'); assert.equal((await pdf(leo)).status, 404); await boss.req('DELETE', w + '/docs/' + id)
 })
+test('a document keeps every version, and can go back to any of them', async () => {
+  reset(); const doc = (title: string, body: string, x = {}) => ({ kind: 'policy', title, body, roles: [], folderId: '', url: '', ...x }), id = (await boss.req('POST', w + '/docs', doc('Rules', 'One\nTwo'))).data.id, at = w + '/docs/' + id
+  await leo.req('POST', at + '/sign', { version: 1 }); assert.equal((await leo.req('GET', at)).data.signed, true)
+  await boss.req('PUT', at, doc('Rules', 'One\nTwo', { roles: ['2'] })); assert.equal((await boss.req('GET', at + '/versions')).data.length, 1, 'who reads it is not a new version')
+  await boss.req('PUT', at, doc('Rules', 'One\nThree')); await boss.req('PUT', at, doc('House rules', 'One\nThree'))
+  const list = (await boss.req('GET', at + '/versions')).data; assert.deepEqual(list.map((v: any) => [v.title, v.body]), [['House rules', 'One\nThree'], ['Rules', 'One\nThree'], ['Rules', 'One\nTwo']]); assert.equal(list[0].id, ''); assert.equal(list[2].person.username, 'boss')
+  assert.equal((await leo.req('GET', at + '/versions')).status, 403); assert.equal((await leo.req('POST', `${at}/versions/${list[2].id}`)).status, 403); assert.equal((await boss.req('POST', at + '/versions/nope')).status, 404)
+  assert.equal((await boss.req('POST', `${at}/versions/${list[2].id}`)).status, 200); const now = (await leo.req('GET', at)).data; assert.deepEqual([now.title, now.body, now.signed], ['Rules', 'One\nTwo', false], 'the text changed, so it is signed again')
+  assert.equal((await boss.req('GET', at + '/versions')).data.length, 4); await boss.req('DELETE', at); assert.equal(get('SELECT COUNT(*) n FROM doc_versions WHERE doc_id=?', id)!.n, 0)
+})
+test('comparing two texts shows the words that changed', async () => {
+  const { compare, diff } = await import('../shared/diff.ts'), show = (a: string, b: string) => compare(a, b).map((l) => [l.kind, l.kind === 'gap' ? l.n : l.parts.map(([k, x]) => (k === 'in' ? `+${x}` : k === 'out' ? `-${x}` : x)).join('')])
+  assert.deepEqual(show('a\nWork two hours a week\nc', 'a\nWork three hours a week\nc\nd'), [['same', 'a'], ['edit', 'Work -two+three hours a week'], ['same', 'c'], ['in', '+d']])
+  assert.deepEqual(show('1\n2\n3\n4\n5\n6', '1\n2\n3\n4\n5\n7'), [['gap', 3], ['same', '4'], ['same', '5'], ['out', '-6'], ['in', '+7']]); assert.deepEqual(show('x', 'x'), [['same', 'x']])
+  for (let i = 0; i < 200; i++) { const r = () => Array.from({ length: Math.floor(Math.random() * 9) }, () => 'abc'[Math.floor(Math.random() * 3)]), a = r(), b = r(), d = diff(a, b); assert.deepEqual(d.filter((x) => x.kind !== 'in').flatMap((x) => x.items), a); assert.deepEqual(d.filter((x) => x.kind !== 'out').flatMap((x) => x.items), b) }
+})
+const HOUR = 3600_000, wipe = () => { reset(); for (const x of ['automations', 'staff_seen', 'activity', 'quotas', 'sessions', 'staff_log']) run(`DELETE FROM ${x}`) }
+const played = (u: number, start: number, minutes: number) => run('INSERT INTO activity(id,wid,user_id,start,end) VALUES(?,?,?,?,?)', `${u}-${start}-${Math.random()}`, w.slice(3), u, start, start + minutes * 60_000)
+test('the weekly report adds up, and hides sanctions from who cannot read them', async () => {
+  wipe(); const { period, localDay } = await import('../server/time.ts'), { sendReports } = await import('../server/report.ts'), z = 'Europe/Madrid', [from] = period(z, 'week', Date.now(), -1), [before] = period(z, 'week', Date.now(), -2), wid = w.slice(3)
+  played(30, from + 10 * HOUR, 90); played(20, from + 30 * HOUR, 30); played(30, before + 10 * HOUR, 60)
+  run("INSERT INTO quotas(id,wid,name,metric,target,period,roles) VALUES('q',?,'Hour','minutes',60,'week','[\"2\",\"3\"]')", wid)
+  run("INSERT INTO staff_log(id,wid,user_id,author_id,kind,body,at) VALUES('l',?,30,10,'rank','Crew → Manager',?)", wid, from + HOUR)
+  run("INSERT INTO sanctions(id,wid,user_id,author_id,type,name,color,points,reason,at) VALUES('s',?,20,10,'x','Warning','#000000',1,'x',?)", wid, from + HOUR)
+  const r = (await boss.req('GET', w + '/report')).data
+  assert.deepEqual([r.minutes, r.minutesBefore, r.active, r.days.slice(0, 3)], [120, 60, 2, [90, 30, 0]]); assert.deepEqual(r.quotas.map((q: any) => [q.name, q.done, q.total, q.missed.map((p: any) => p.id)]), [['Hour', 1, 2, [20]]])
+  assert.equal(r.top[0].person.id, 30); assert.equal(r.ranks[0].text, 'Crew → Manager'); assert.equal(r.sanctions[0].name, 'Warning'); assert.equal(r.from, localDay(z, from).iso); assert.equal(new Date(r.from).getUTCDay(), 1); assert.ok(!r.idle.some((p: any) => p.id === 30))
+  // Any day of the week opens that week.
+  assert.equal((await boss.req('GET', `${w}/report?week=${r.to}`)).data.from, r.from); assert.equal((await boss.req('GET', `${w}/report?week=${localDay(z, Date.now()).iso}`)).data.running, true)
+  assert.equal((await boss.req('GET', w + '/report?week=2999-01-01')).status, 400); assert.equal((await boss.req('GET', w + '/report?week=x')).status, 400); assert.equal((await leo.req('GET', w + '/report')).status, 403); assert.equal((await leo.req('GET', w + '/report/settings')).status, 403)
+  run("INSERT INTO notices(id,wid,user_id,start,end,reason,status,at) VALUES('n',?,20,?,?,'x','approved',1)", wid, r.from, r.from); assert.deepEqual((await boss.req('GET', w + '/report')).data.quotas[0].missed, [], 'time off is not a missed quota'); run('DELETE FROM notices')
+  const pdf = await app.request(`http://dash.test/api${w}/report/pdf`, { headers: { cookie: [...boss.jar].map((x) => x.join('=')).join('; ') } }); assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString(), '%PDF-')
+  // The notification: once, on Monday from nine, and only to who can open it.
+  const got = async (b: Browser) => (await b.req('GET', w + '/notifications')).data.filter((x: any) => x.kind === 'report').length, [monday] = period(z, 'week')
+  sendReports(monday - 60 * HOUR); assert.equal(await got(boss), 0, 'nothing the first time'); sendReports(monday + 8 * HOUR); assert.equal(await got(boss), 0, 'too early'); sendReports(monday + 9.5 * HOUR); sendReports(monday + 10 * HOUR); assert.equal(await got(boss), 1); assert.equal(await got(leo), 0)
+  await boss.req('PUT', w + '/report/settings', { on: false, roles: [] }); sendReports(monday + 7 * 24 * HOUR + 12 * HOUR); assert.equal(await got(boss), 1); await boss.req('PUT', w + '/report/settings', { on: true, roles: [] }); wipe()
+})
+test('automations: two missed quotas give a sanction, once, with the permissions of who wrote it', async () => {
+  wipe(); run("UPDATE workspaces SET timezone='UTC'"); const { runAutomations } = await import('../server/automations.ts'), { period } = await import('../server/time.ts'), wid = w.slice(3), week = (n: number) => period('UTC', 'week', Date.now(), n)[0], type = (await boss.req('GET', w)).data.discipline.types[0]
+  run("INSERT INTO quotas(id,wid,name,metric,target,period,roles) VALUES('q',?,'Hour','minutes',60,'week','[\"2\",\"3\"]')", wid)
+  for (const n of [-4, -3, -2, -1]) played(20, week(n) + 20 * HOUR, 70); played(30, week(-3) + 20 * HOUR, 70)
+  const rule = (x = {}) => ({ name: 'Quotas', trigger: { kind: 'quota', n: 2, id: 'q' }, roles: [], actions: [{ kind: 'sanction', id: type.id, text: '{name} missed {n}' }, { kind: 'message', text: 'Hi {name}' }], ...x }), given = () => get('SELECT COUNT(*) n, MAX(reason) reason FROM sanctions')!
+  assert.equal((await leo.req('POST', w + '/automations', rule())).status, 403); assert.equal((await leo.req('GET', w + '/automations')).status, 403)
+  for (const bad of [{ actions: [] }, { name: '' }, { trigger: { kind: 'quota', n: 0, id: '' } }, { trigger: { kind: 'nope' } }, { actions: [{ kind: 'sanction', id: 'nope' }] }, { actions: [{ kind: 'message', text: '' }] }]) assert.equal((await boss.req('POST', w + '/automations', rule(bad))).status, 400, JSON.stringify(bad))
+  assert.equal((await boss.req('POST', w + '/automations', rule({ trigger: { kind: 'quota', n: 2, id: 'gone' } }))).status, 404)
+  assert.deepEqual((await boss.req('POST', w + '/automations/preview', rule())).data.people.map((p: any) => p.id), [30])
+  // Left out unless asked for.
+  const id = (await boss.req('POST', w + '/automations', rule())).data.id; await runAutomations(); assert.equal(given().n, 0)
+  await boss.req('PUT', w + '/automations/' + id, rule({ now: true })); assert.equal(given().n, 0); run('DELETE FROM automation_runs')
+  await runAutomations(); assert.deepEqual({ ...given() }, { n: 1, reason: 'leo missed 2' }); await runAutomations(); assert.equal(given().n, 1, 'only once')
+  assert.ok((await leo.req('GET', w + '/notifications')).data.some((x: any) => x.kind === 'auto' && x.data.text === 'Hi leo')); assert.equal((await boss.req('GET', `${w}/automations/${id}/runs`)).data[0].state, 'ok')
+  // A third one in a row does nothing new, and the fourth does. Time passes by moving everything back a week.
+  const later = () => { for (const [x, c] of [['activity', 'start'], ['activity', 'end']]) run(`UPDATE ${x} SET ${c}=${c}-${7 * 24 * HOUR}`); run("UPDATE automation_runs SET key='week:'||CAST(substr(key,6,13)-? AS INTEGER)||substr(key,19)", 7 * 24 * HOUR); played(20, week(-1) + 20 * HOUR, 70) }
+  later(); assert.deepEqual((await boss.req('POST', w + '/automations/preview', rule())).data.people.map((p: any) => p.id), [30], 'three in a row still counts as two'); await runAutomations(); assert.equal(given().n, 1); later(); await runAutomations(); assert.equal(given().n, 2); run('DELETE FROM activity'); run('DELETE FROM sanctions')
+  for (const n of [-4, -3, -2, -1]) played(20, week(n) + 20 * HOUR, 70); played(30, week(-3) + 20 * HOUR, 70)
+  // Time off that week, and a quota that did not exist yet, are not missed quotas.
+  const hits = async () => (await boss.req('POST', w + '/automations/preview', rule())).data.people.length, iso = (n: number) => new Date(week(n) + 12 * HOUR).toISOString().slice(0, 10)
+  run("INSERT INTO notices(id,wid,user_id,start,end,reason,status,at) VALUES('n',?,30,?,?,'x','approved',1)", wid, iso(-2), iso(-2)); assert.equal(await hits(), 0); run('DELETE FROM notices'); run('UPDATE quotas SET at=?', week(-2) + HOUR); assert.equal(await hits(), 0); run('UPDATE quotas SET at=0')
+  // Mia can write rules, but not give herself what she can't do: a rule of hers fails with her same limits.
+  run("DELETE FROM automations"); run('DELETE FROM sanctions'); const perms = get("SELECT perms FROM roles WHERE wid=? AND id='3'", wid)!.perms; run("UPDATE roles SET perms=? WHERE wid=? AND id='3'", JSON.stringify(['access', 'automations']), wid)
+  const hers = await mia.req('POST', w + '/automations', rule({ now: true })); assert.equal(hers.status, 200); await runAutomations(); assert.equal(given().n, 0); const run1 = (await mia.req('GET', `${w}/automations/${hers.data.id}/runs`)).data[0]; assert.equal(run1.state, 'failed'); assert.match(run1.detail, /permission/)
+  assert.equal((await mia.req('GET', w + '/automations')).data[0].failing, true); run("UPDATE roles SET perms=? WHERE wid=? AND id='3'", perms, wid)
+  for (const h of ['30.x', '10.', '10', '10.' + 'a'.repeat(43)]) assert.equal((await new Browser().req('GET', w, undefined, { 'x-inside': h })).status, 401, 'nobody outside can act as another person')
+  run("UPDATE workspaces SET timezone='Europe/Madrid'"); wipe()
+})
+test('automations: the other moments, and stopping before a mistake', async () => {
+  wipe(); const { runAutomations, seeStaff } = await import('../server/automations.ts'), wid = w.slice(3), DAY = 24 * HOUR, hits = async (kind: string, n = 0, id = '', roles: string[] = []) => (await boss.req('POST', w + '/automations/preview', { trigger: { kind, n, id }, roles })).data.people.map((p: any) => p.id).sort()
+  assert.deepEqual(await hits('inactive', 7), [], 'without any activity the script may be broken')
+  played(20, Date.now() - 2 * HOUR, 30); played(30, Date.now() - 9 * DAY, 30); assert.deepEqual(await hits('inactive', 7), [30]); assert.deepEqual(await hits('inactive', 7, '', ['3']), []); assert.deepEqual(await hits('inactive', 10), [])
+  const iso = (d: number) => new Date(Date.now() - d * DAY).toISOString().slice(0, 10); run("INSERT INTO notices(id,wid,user_id,start,end,reason,status,at) VALUES('n',?,30,?,?,'x','approved',1)", wid, iso(5), iso(3)); assert.deepEqual(await hits('inactive', 7), [], 'it counts from when they came back'); run('DELETE FROM notices')
+  const punish = (id: string, points: number, ago: number, gone: number | null = null) => run("INSERT INTO sanctions(id,wid,user_id,author_id,type,name,color,points,reason,at,expires_at) VALUES(?,?,30,10,'x','x','#000000',?,'x',?,?)", id, wid, points, Date.now() - ago * DAY, gone && Date.now() - gone * DAY)
+  punish('a', 2, 9); assert.deepEqual(await hits('points', 3), []); punish('b', 1, 8); assert.deepEqual(await hits('points', 3), [30])
+  // The first one expires: they are still over, but nothing new happened.
+  punish('c', 2, 7); const p = (await boss.req('POST', w + '/automations', { name: 'P', trigger: { kind: 'points', n: 3, id: '' }, roles: [], actions: [{ kind: 'note', text: '{n}' }] })).data.id; run("UPDATE sanctions SET expires_at=? WHERE id='a'", Date.now() - DAY); await runAutomations(); assert.equal((await boss.req('GET', `${w}/automations/${p}/runs`)).data.length, 0)
+  // Someone new: a message, a task and a department.
+  run('DELETE FROM automations'); seeStaff(wid); const team = (await boss.req('POST', w + '/teams', { name: 'New ones', color: '#112233', perms: [], roles: [] })).data?.id ?? get('SELECT id FROM teams WHERE wid=?', wid)?.id; assert.ok(team)
+  await boss.req('POST', w + '/automations', { name: 'Welcome', trigger: { kind: 'joined', n: 0, id: '' }, roles: [], actions: [{ kind: 'task', text: 'Read, {name}', days: 3 }, { kind: 'department', id: team, days: 5 }, { kind: 'post', text: 'Hello {user}' }, { kind: 'tell', text: '{name} is here' }] })
+  await runAutomations(); assert.equal(get('SELECT COUNT(*) n FROM tasks')!.n, 0); run('DELETE FROM staff_seen WHERE user_id=30'); await runAutomations()
+  const done = (await boss.req('GET', w + '/automations')).data[0]; assert.deepEqual([done.runs, done.failing], [1, false], JSON.stringify((await boss.req('GET', `${w}/automations/${done.id}/runs`)).data)); assert.equal(get('SELECT title FROM tasks')!.title, 'Read, leo')
+  assert.equal((await boss.req('GET', w + '/access/30/departments')).data.find((d: any) => d.id === team).on, true); assert.ok((await boss.req('GET', w + '/posts')).data.some((x: any) => x.body === 'Hello @leo'))
+  // More people at once than makes sense: it stops and says so.
+  run('DELETE FROM automations'); run('DELETE FROM automation_runs'); const slow = (await boss.req('POST', w + '/automations', { name: 'Big', trigger: { kind: 'course', n: 0, id: '' }, roles: [], actions: [{ kind: 'message', text: 'x' }] })).data.id
+  for (let i = 0; i < 12; i++) { run('INSERT INTO courses(id,wid,name,summary,color,open,lessons,exam,practical,at) VALUES(?,?,?,\'\',\'#000000\',1,\'[]\',\'{}\',0,1)', 'c' + i, wid, 'C' + i); run('INSERT INTO course_people(course_id,user_id,passed_at) VALUES(?,30,?)', 'c' + i, 5) }
+  await runAutomations(); const big = (await boss.req('GET', w + '/automations')).data.find((a: any) => a.id === slow); assert.deepEqual([big.on, big.paused, big.runs], [false, '12', 0]); assert.ok((await boss.req('GET', w + '/notifications')).data.some((x: any) => x.kind === 'auto-paused'))
+  await boss.req('PATCH', `${w}/automations/${slow}`, { on: true }); await runAutomations(); assert.equal((await boss.req('GET', w + '/automations')).data[0].runs, 0, 'what already happened is left behind')
+  run("DELETE FROM posts WHERE body='Hello @leo'"); run('DELETE FROM courses'); wipe()
+})
