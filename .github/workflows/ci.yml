@@ -1,0 +1,26 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+      mongo:
+        image: mongo:8
+        env: { MONGO_INITDB_ROOT_USERNAME: test, MONGO_INITDB_ROOT_PASSWORD: test }
+        ports: ["27017:27017"]
+    env:
+      TEST_POSTGRES: postgresql://postgres:test@localhost:5432/postgres?sslmode=disable
+      TEST_MONGODB: mongodb://test:test@localhost:27017/?tls=false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

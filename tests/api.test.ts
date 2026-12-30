@@ -1,0 +1,531 @@
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+process.env.NODE_ENV = 'test'
+process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'baseplate-'))
+process.env.SETUP_CODE = 'let-me-in'
+process.env.PUBLIC_URL = 'http://dash.test'
+
+// A tiny fake Roblox: group 777 with four ranks.
+const ROLES = [{ id: 1, name: 'Member', rank: 1 }, { id: 2, name: 'Crew', rank: 50 }, { id: 3, name: 'Manager', rank: 200 }, { id: 4, name: 'Owner', rank: 255 }]
+const USERS: Record<number, { name: string; role: number; about: string }> = { 10: { name: 'boss', role: 4, about: '' }, 20: { name: 'mia', role: 3, about: '' }, 30: { name: 'leo', role: 2, about: '' }, 40: { name: 'guest', role: 1, about: '' } }
+const calls: { url: string; body?: any }[] = []
+const realFetch = globalThis.fetch
+let down = false
+globalThis.fetch = (async (input: any, init?: any) => {
+  const url = String(input), json = (x: unknown) => Response.json(x)
+  calls.push({ url, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined })
+  if (down) return new Response('{}', { status: 500 })
+  let m
+  if (url.endsWith('/usernames/users')) { const n = JSON.parse(init.body).usernames[0]; return json({ data: Object.entries(USERS).filter(([, u]) => u.name === n).map(([id]) => ({ id: +id })) }) }
+  if ((m = url.match(/users\.roblox\.com\/v1\/users\/(\d+)/))) return json({ id: +m[1], name: USERS[+m[1]].name, displayName: USERS[+m[1]].name, description: USERS[+m[1]].about })
+  if ((m = url.match(/v2\/users\/(\d+)\/groups/))) return json({ data: [{ group: { id: 777 }, role: ROLES[USERS[+m[1]].role - 1] }] })
+  if ((m = url.match(/roles\/(\d+)\/users/))) return json({ data: Object.entries(USERS).filter(([, u]) => u.role === +m![1]).map(([id, u]) => ({ userId: +id, username: u.name, displayName: u.name })) })
+  if (url.endsWith('/groups/777/roles')) return json({ roles: ROLES })
+  if (url.includes('thumbnails')) return json({ data: [] })
+  if (url.includes('/memberships?')) return json({ groupMemberships: [{ path: 'groups/777/memberships/abc' }] })
+  if (url.includes('Role')) return json({})
+  return new Response('{}', { status: 404 })
+}) as typeof fetch
+after(() => { globalThis.fetch = realFetch })
+
+const { app } = await import('../server/index.ts')
+const { sync } = await import('../server/workspace.ts')
+const { run } = await import('../server/db.ts')
+const { rules } = await import('../server/storage.ts')
+rules.required = false
+
+class Browser {
+  jar = new Map<string, string>()
+  async req(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
+    const r = await app.request('http://dash.test/api' + path, { method, headers: { cookie: [...this.jar].map((x) => x.join('=')).join('; '), origin: 'http://dash.test', 'content-type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) })
+    for (const c of r.headers.getSetCookie()) { const [k, v] = c.split(';')[0].split('='); this.jar.set(k, v) }
+    return { status: r.status, data: await r.json().catch(() => null) as any }
+  }
+  async enter(name: string, setupCode?: string) {
+    const a = await this.req('POST', '/auth/phrase', { username: name, setupCode })
+    if (a.status !== 200) return a
+    const u = Object.values(USERS).find((x) => x.name === name)!
+    u.about = 'hi! ' + a.data.phrase
+    return this.req('POST', '/auth/phrase/check', { setupCode })
+  }
+}
+const boss = new Browser(), mia = new Browser(), leo = new Browser(), guest = new Browser()
+let w = ''
+
+before(async () => {
+  assert.equal((await new Browser().enter('mia', 'wrong')).status, 403, 'nobody becomes owner without the setup code')
+  assert.equal((await boss.enter('boss', 'let-me-in')).status, 200)
+  const r = await boss.req('POST', '/workspaces', { name: 'Test Air', groupId: '777', language: 'en', timezone: 'Europe/Madrid' })
+  assert.equal(r.status, 200); w = '/w/' + r.data.id
+  const { PERM_PRESETS } = await import('../shared/types.ts')
+  await boss.req('PUT', w + '/pages', { pages: [{ template: 'home', name: 'Home', icon: 'House' }, { template: 'alliances', name: 'Allies', icon: 'Handshake' }] })
+  assert.equal((await boss.req('PUT', w + '/roles', { perms: { 2: PERM_PRESETS.staff, 3: [...PERM_PRESETS.manager, 'staff.rank'] } })).status, 200)
+  await new Promise((r) => setTimeout(r, 100)); await sync(r.data.id)
+  for (const [b, n] of [[mia, 'mia'], [leo, 'leo'], [guest, 'guest']] as const) assert.equal((await b.enter(n)).status, 200)
+})
+
+test('only ranks with access get in', async () => {
+  assert.equal((await new Browser().req('GET', w)).status, 401)
+  assert.equal((await guest.req('GET', w)).status, 403)
+  assert.equal((await leo.req('GET', w)).status, 200)
+})
+test('writes from another site are refused', async () => {
+  assert.equal((await boss.req('PATCH', w, { name: 'x' }, { origin: 'https://evil.test' })).status, 403)
+  assert.equal((await boss.req('PATCH', w, { name: 'x' }, { origin: 'null' })).status, 403)
+})
+test('staff cannot use manager or admin endpoints', async () => {
+  for (const [m, p, b] of [['POST', '/posts', { body: 'x' }], ['PUT', '/roles', { perms: {} }], ['GET', '/integrations'], ['GET', '/audit'], ['GET', '/activity?scope=all'], ['GET', '/notices?view=review'], ['POST', '/quotas', {}], ['PUT', '/pages', { pages: [] }], ['POST', '/staff/20/log', { kind: 'note', body: 'x' }], ['POST', '/ingest-key']] as const)
+    assert.equal((await leo.req(m, w + p, b)).status, 403, p)
+})
+test('nobody can raise ranks to their own level or above', async () => {
+  assert.equal((await mia.req('POST', w + '/staff/30/rank', { roleId: '3' })).status, 403)
+  assert.equal((await mia.req('POST', w + '/staff/10/rank', { roleId: '2' })).status, 403)
+  assert.equal((await mia.req('POST', w + '/staff/20/rank', { roleId: '2' })).status, 403)
+  assert.equal((await leo.req('POST', w + '/staff/20/rank', { roleId: '2' })).status, 403)
+})
+test('changing a rank adds the new role before removing the old one', async () => {
+  assert.equal((await boss.req('POST', w + '/staff/30/rank', { roleId: '3' })).status, 400, 'needs an API key')
+  await boss.req('PUT', w + '/integrations', { robloxKey: 'secret-key' })
+  assert.ok(!JSON.stringify((await boss.req('GET', w + '/integrations')).data).includes('secret-key'))
+  calls.length = 0
+  assert.equal((await boss.req('POST', w + '/staff/30/rank', { roleId: '3' })).status, 200)
+  assert.deepEqual(calls.filter((c) => c.url.includes('Role')).map((c) => [c.url.split(':').at(-1), c.body.role]), [['assignRole', 'groups/777/roles/3'], ['unassignRole', 'groups/777/roles/2']])
+  await boss.req('POST', w + '/staff/30/rank', { roleId: '2' })
+})
+test('a failed sync does not lock anyone out', async () => {
+  down = true
+  await assert.rejects(sync(w.slice(3)))
+  down = false
+  assert.equal((await leo.req('GET', w)).status, 200)
+})
+test('canvas blocks are cleaned', async () => {
+  const page = (await boss.req('GET', w)).data.pages[0], b = { id: 'a', type: 'button', x: 0, y: 0, w: 4, h: 2, props: { href: 'javascript:alert(1)', text: 'hi', nested: { a: 1 } }, style: { color: 'red;x' } }
+  assert.equal((await boss.req('PUT', `${w}/pages/${page.id}/blocks`, { blocks: [b] })).status, 200)
+  assert.deepEqual((await boss.req('GET', w)).data.pages[0].blocks[0], { ...b, props: { href: '', text: 'hi' }, style: {} })
+  assert.equal((await boss.req('PUT', `${w}/pages/${page.id}/blocks`, { blocks: [{ ...b, x: 22 }] })).status, 400)
+  // Blocks moved freely keep their decimals; the edges of the canvas still hold.
+  const save = async (x: object) => boss.req('PUT', `${w}/pages/${page.id}/blocks`, { blocks: [{ ...b, ...x }] }), kept = async () => (await boss.req('GET', w)).data.pages.find((p: { id: string }) => p.id === page.id).blocks[0]
+  assert.equal((await save({ x: 1.23456, y: 0.5, w: 3.25, h: 2.1 })).status, 200)
+  const { x, y, w: wide, h } = await kept(); assert.deepEqual([x, y, wide, h], [1.235, 0.5, 3.25, 2.1])
+  for (const bad of [{ x: -0.1 }, { x: 21, w: 3.1 }, { w: 0.1 }, { y: null }, { h: '2' }, { x: Infinity }]) assert.equal((await save(bad)).status, 400, JSON.stringify(bad))
+  await save({})
+})
+test('activity from the game joins pings into one visit and counts for quotas', async () => {
+  const { data: { key } } = await boss.req('POST', w + '/ingest-key'), send = (k: string) => new Browser().req('POST', '/ingest/' + w.slice(3), { job: 'j1', players: [30, 40, 999] }, { authorization: 'Bearer ' + k })
+  assert.equal((await send('nope')).status, 401)
+  assert.deepEqual((await send(key)).data, { counted: 1 })
+  run('UPDATE activity SET start=start-3600000')
+  await send(key)
+  const me = (await leo.req('GET', w + '/staff/30/activity')).data
+  assert.equal(me.visits.length, 1)
+  assert.ok(Math.round((me.visits[0].end - me.visits[0].start) / 60000) === 60)
+  await mia.req('POST', w + '/quotas', { name: 'Play', metric: 'minutes', target: 30, period: 'month', roles: ['2'] })
+  const q = (await leo.req('GET', w + '/quotas?scope=all')).data
+  assert.equal(q[0].people.length, 1, 'staff only see their own progress')
+})
+test('the game: people who are away stop counting, short visits count, and testing never does', async () => {
+  const { data: { key } } = await boss.req('POST', w + '/ingest-key'), send = (players: object[], more = {}, k = key) => new Browser().req('POST', '/ingest/' + w.slice(3), { job: 'j2', place: '555', name: 'City', players, ...more }, { authorization: 'Bearer ' + k })
+  const last = async () => { const v = (await leo.req('GET', w + '/staff/30/activity')).data.visits.find((x: any) => x.game === 'City'); return v && Math.round((v.end - v.start) / 60000) }
+  await send([{ id: 30, idle: 0, ago: 0, here: 60 }], { studio: true }); assert.equal(await last(), undefined)
+  assert.ok((await boss.req('GET', w + '/tracker')).data.games[0].testedAt)
+  assert.equal((await send([{ id: 30, idle: 2, ago: 0, here: 60 }])).data.counted, 1); assert.equal(await last(), 1, 'the first minute counts')
+  run("UPDATE activity SET start=start-1200000 WHERE job='j2'"); assert.equal(await last(), 21)
+  assert.equal((await send([{ id: 30, idle: 360, ago: 0, here: 60 }])).data.counted, 0); assert.equal(await last(), 15, 'the six minutes away are taken off')
+  assert.equal((await send([{ id: 30, idle: 420, ago: 0, here: 60 }])).data.counted, 0); assert.equal(await last(), 15)
+  assert.equal((await boss.req('PUT', w + '/tracker', { afk: 0 })).status, 200)
+  assert.equal((await send([{ id: 30, idle: 9999, ago: 20, here: 30 }])).data.counted, 1, 'it can be turned off')
+  assert.equal((await mia.req('PUT', w + '/tracker', { afk: 3 })).status, 403)
+  assert.equal((await send([], {}, 'old')).status, 401); assert.ok((await boss.req('GET', w + '/tracker')).data.refused)
+  await send([]); assert.equal((await boss.req('GET', w + '/tracker')).data.refused, null)
+  run("DELETE FROM activity WHERE job='j2'")
+})
+test('the script comes with the address and the group filled in, and without the key', async () => {
+  const { model } = await import('../server/tracker.ts'), file = model('https://dash.example/api/ingest/abc', '777')
+  assert.ok(file.includes('local ADDRESS = "https://dash.example/api/ingest/abc"') && file.includes('local GROUP_ID = 777') && !file.includes('YOUR-DASHBOARD'))
+  assert.ok(file.includes('BaseplateInput') && !file.includes('bp_'))
+})
+test('small forms: own questions, hidden fields and lists of options', async () => {
+  const day = new Date(Date.now() + 5 * 86400_000).toISOString().slice(0, 10), put = (b: Browser, form: unknown, id = 'notice') => b.req('PUT', w + '/dialogs/' + id, { form }), q = { id: 'kind', type: 'list', label: 'Kind', options: ['Holiday', 'Exams'], required: true }
+  const ask = (x: object) => leo.req('POST', w + '/notices', { start: day, end: day, reason: 'r', ...x }), base = { title: 'Time out', fields: [{ id: 'kind', q }, { id: 'start' }, { id: 'end' }, { id: 'reason', required: false }] }
+  assert.equal((await put(leo, base)).status, 403)
+  for (const bad of [{ fields: [{ id: 'nope' }] }, { fields: [{ id: 'start', q: { ...q, id: 'start' } }] }, { fields: [{ id: 'end' }, { id: 'end' }] }]) assert.equal((await put(boss, bad)).status, 400)
+  assert.equal((await put(boss, base, 'other')).status, 400)
+  assert.equal((await put(boss, { ...base, fields: [{ id: 'start', hidden: true }] })).status, 200); assert.equal((await boss.req('GET', w)).data.dialogs.notice.fields[0].hidden, undefined, 'what is needed can not be hidden')
+  const pic = { id: 'a', url: '/uploads/x.png', side: 'top', x: 50, y: 10, w: 80, ratio: 0.5, turn: 0 }
+  for (const bad of [{ url: 'javascript:1' }, { w: 'big' }, { side: 'left' }]) assert.equal((await put(boss, { ...base, pics: [{ ...pic, ...bad }] })).status, 400)
+  assert.equal((await put(boss, { ...base, frame: { bg: 'red' } })).status, 400)
+  assert.equal((await put(boss, { ...base, pics: [{ ...pic, w: 999 }] })).status, 200); assert.equal((await boss.req('GET', w)).data.dialogs.notice.pics[0].w, 200)
+  assert.equal((await put(boss, base)).status, 200)
+  assert.equal((await ask({})).status, 400, 'a required question'); assert.equal((await ask({ extra: { kind: 'Party' } })).status, 400)
+  assert.equal((await ask({ reason: '', extra: { kind: 'Exams', other: 'x' } })).status, 200, 'the reason is optional now')
+  const mine = (await leo.req('GET', w + '/notices')).data[0]; assert.deepEqual(mine.extra, [{ id: 'kind', label: 'Kind', type: 'list', value: 'Exams' }])
+  assert.deepEqual((await mia.req('GET', w + '/notices?view=review')).data.find((x: any) => x.id === mine.id).extra.length, 1)
+  await boss.req('PATCH', w + '/notices/' + mine.id, { status: 'approved' })
+  assert.deepEqual((await leo.req('GET', w + '/notices?view=away')).data[0].extra.length, 1); assert.deepEqual((await mia.req('GET', w + '/staff/30/notices')).data[0].extra.length, 1)
+  assert.equal((await put(boss, { fields: [{ id: 'reason', options: ['A', 'B'] }] })).status, 200); assert.equal((await ask({ reason: 'C' })).status, 400); assert.equal((await ask({ reason: 'A' })).status, 200)
+  assert.equal((await put(boss, null)).status, 200); assert.deepEqual((await boss.req('GET', w)).data.dialogs, {}); assert.equal((await ask({ reason: '' })).status, 400)
+  run('DELETE FROM notices')
+})
+test('quotas marked by hand: the line manager says how much was done', async () => {
+  await boss.req('POST', w + '/quotas', { name: 'Flights', metric: 'manual', target: 5, unit: 'flights', period: 'week', roles: ['2'] })
+  const q = (await boss.req('GET', w + '/quotas?scope=all')).data.find((x: any) => x.name === 'Flights'), mark = (b: Browser, value: number | null, more = {}, who = 30) => b.req('PUT', `${w}/quotas/${q.id}/marks/${who}`, { value, ...more })
+  assert.equal(q.unit, 'flights'); assert.equal(q.people[0].mark, null)
+  assert.equal((await mark(leo, 5)).status, 403, 'not your own')
+  assert.equal((await mark(mia, 3, { note: 'Good week' })).status, 200); assert.equal((await mark(mia, -1)).status, 400); assert.equal((await mark(boss, 1, {}, 20)).status, 400, 'without that quota')
+  const mine = (await leo.req('GET', w + '/quotas')).data.find((x: any) => x.id === q.id); assert.deepEqual([mine.people[0].value, mine.people[0].mark.note, mine.people[0].mark.by, mine.people[0].canMark], [3, 'Good week', 'mia', false])
+  await mark(mia, 5, { shift: -1 }); assert.equal((await mia.req('GET', w + '/quotas?scope=team&shift=-1')).data[0].people[0].value, 5); assert.equal((await mia.req('GET', w + '/quotas?scope=team')).data[0].people[0].value, 3, 'each week on its own')
+  // Without permission for quotas, only their own people.
+  const { PERM_PRESETS } = await import('../shared/types.ts'), manager = [...PERM_PRESETS.manager, 'staff.rank']
+  await boss.req('PUT', w + '/roles', { perms: { 3: PERM_PRESETS.staff } }); assert.equal((await mark(mia, 1)).status, 403)
+  assert.equal((await boss.req('PATCH', w + '/staff/30/info', { data: { manager: 20 } })).status, 200); assert.equal((await mark(mia, 1)).status, 200); assert.equal((await mia.req('GET', w + '/staff/30/activity')).status, 200)
+  await boss.req('PATCH', w + '/staff/30/info', { data: { manager: '' } }); await boss.req('PUT', w + '/roles', { perms: { 3: manager } })
+  assert.equal((await mark(mia, null)).status, 200); assert.equal((await mia.req('GET', w + '/quotas?scope=team')).data[0].people[0].mark, null)
+  await boss.req('DELETE', w + '/quotas/' + q.id)
+})
+test('rank proposals: someone proposes and someone else decides', async () => {
+  const { PERM_PRESETS } = await import('../shared/types.ts'), ask = (b: Browser, id: number, roleId: string) => b.req('POST', `${w}/staff/${id}/proposals`, { roleId, reason: 'Great work' }), was = (await boss.req('GET', w)).data.roles.find((r: any) => r.id === '3').perms
+  assert.equal((await ask(leo, 20, '2')).status, 403); assert.equal((await ask(mia, 30, '3')).status, 403, 'not up to your own rank')
+  assert.equal((await ask(mia, 30, '1')).status, 200); assert.equal((await ask(mia, 30, '1')).status, 409)
+  const one = (await mia.req('GET', w + '/proposals')).data[0]; assert.equal(one.canDecide, false)
+  assert.equal((await mia.req('POST', w + '/proposals/' + one.id, { status: 'approved' })).status, 403, 'not your own proposal')
+  assert.deepEqual((await leo.req('GET', w + '/proposals')).data, [], 'the person does not see it'); assert.equal((await leo.req('POST', w + '/proposals/' + one.id, { status: 'approved' })).status, 403)
+  assert.equal((await boss.req('POST', w + '/proposals/' + one.id, { status: 'denied', note: 'Not yet' })).status, 200); assert.equal((await boss.req('POST', w + '/proposals/' + one.id, { status: 'approved' })).status, 409)
+  assert.ok((await mia.req('GET', w + '/notifications')).data.some((x: any) => x.kind === 'proposal-no'))
+  calls.length = 0; await ask(mia, 30, '1'); const two = (await boss.req('GET', w + '/proposals')).data[0]; assert.equal(two.up, false)
+  assert.equal((await boss.req('POST', w + '/proposals/' + two.id, { status: 'approved' })).status, 200)
+  assert.ok(calls.some((x) => x.url.includes(':assignRole')), 'it changes in Roblox')
+  run('UPDATE members SET roles=? WHERE user_id=30', '["2"]'); run('DELETE FROM proposals'); void was; void PERM_PRESETS
+})
+test('sanctions: points, limit, answers and suspensions', async () => {
+  const give = (b: Browser, type: string, id = 30) => b.req('POST', `${w}/staff/${id}/sanctions`, { type, reason: 'Late' }), list = async (b: Browser) => b.req('GET', w + '/staff/30/sanctions')
+  assert.equal((await give(leo, 'warning', 20)).status, 403); assert.equal((await give(mia, 'warning', 10)).status, 403); assert.equal((await give(mia, 'nope')).status, 400)
+  assert.equal((await mia.req('PUT', w + '/discipline', {})).status, 403)
+  assert.equal((await give(mia, 'warning')).data.points, 1); assert.equal((await give(mia, 'serious')).data.points, 3)
+  assert.ok((await boss.req('GET', w + '/notifications')).data.some((x: any) => x.kind === 'sanction-limit')); assert.equal((await boss.req('GET', w + '/sanctions')).data.people[0].points, 3)
+  const mine = (await list(leo)).data; assert.equal(mine.items.length, 2); assert.equal(mine.canGive, false); assert.ok((await list(mia)).data.items[0].seenAt)
+  const [a, b] = mine.items
+  assert.equal((await mia.req('POST', w + `/sanctions/${a.id}/reply`, { text: 'x' })).status, 403); assert.equal((await leo.req('POST', w + `/sanctions/${a.id}/reply`, { text: 'Sorry' })).status, 200); assert.equal((await leo.req('POST', w + `/sanctions/${a.id}/reply`, { text: 'again' })).status, 409)
+  assert.equal((await leo.req('POST', w + `/sanctions/${a.id}/revoke`, {})).status, 403); assert.equal((await mia.req('POST', w + `/sanctions/${a.id}/revoke`, { note: 'ok' })).status, 200)
+  run('UPDATE sanctions SET expires_at=1 WHERE id=?', b.id); assert.equal((await list(mia)).data.points, 0, 'expired and taken back do not count')
+  await give(mia, 'suspension'); const out = await leo.req('GET', w); assert.equal(out.status, 403); assert.match(out.data.error, /^You are suspended until .+\. Late$/)
+  assert.ok((await mia.req('GET', w + '/staff')).data.some((p: any) => p.id === 30), 'still in the list'); assert.ok((await mia.req('GET', w + '/staff/30')).data.suspended > Date.now())
+  const s = (await list(mia)).data.items[0]; await mia.req('POST', w + `/sanctions/${s.id}/revoke`, {}); assert.equal((await leo.req('GET', w)).status, 200)
+  assert.equal((await boss.req('PUT', w + '/discipline', { types: [{ id: 'a', name: 'A', color: '#112233', points: 1, days: 0, suspends: 0 }], limit: 2, show: false })).status, 200); await give(mia, 'a'); assert.equal((await list(leo)).status, 403, 'hidden from the person')
+  run('DELETE FROM sanctions'); run("UPDATE workspaces SET discipline=''")
+})
+test('minutes by hand, for several people at once', async () => {
+  const day = new Date().toLocaleDateString('sv', { timeZone: 'Europe/Madrid' }), add = (b: Browser, x: object) => b.req('POST', w + '/activity', { userIds: [20, 30], minutes: 45, date: day, note: 'Event', ...x })
+  assert.equal((await add(leo, {})).status, 403)
+  assert.equal((await add(boss, { userIds: [] })).status, 400); assert.equal((await add(boss, { userIds: [30, 999] })).status, 404, 'all or nobody')
+  assert.equal((await add(boss, {})).data.people, 2)
+  const v = (await leo.req('GET', w + '/staff/30/activity')).data.visits.find((x: any) => x.note === 'Event')
+  assert.equal(v.author, 'boss'); assert.equal(v.end - v.start, 45 * 60000)
+  run("DELETE FROM activity WHERE note='Event'")
+})
+test('spots cannot be overbooked', async () => {
+  await boss.req('PUT', w + '/session-types', { types: [{ name: 'Flight', color: '#0D69AC', slots: [{ name: 'Pilot', count: 1 }] }] })
+  const type = (await boss.req('GET', w)).data.sessionTypes[0].id
+  assert.equal((await leo.req('POST', w + '/sessions', { typeId: type, start: Date.now() + 1e6, minutes: 30 })).status, 403)
+  await mia.req('POST', w + '/sessions', { typeId: type, start: Date.now() + 1e6, minutes: 30 })
+  const s = (await leo.req('GET', w + '/sessions')).data[0].id
+  assert.equal((await leo.req('POST', `${w}/sessions/${s}/claim`, { slot: 'Pilot' })).status, 200)
+  assert.equal((await mia.req('POST', `${w}/sessions/${s}/claim`, { slot: 'Pilot' })).status, 409)
+})
+test('editing a policy asks for new signatures', async () => {
+  const d = { kind: 'policy', title: 'Rules', body: 'one', roles: [] }, { data: { id } } = await mia.req('POST', w + '/docs', d)
+  assert.equal((await leo.req('POST', `${w}/docs/${id}/sign`, { version: 1 })).status, 200)
+  assert.equal((await leo.req('GET', `${w}/docs/${id}`)).data.signed, true)
+  await mia.req('PUT', `${w}/docs/${id}`, { ...d, body: 'two' })
+  assert.equal((await leo.req('GET', `${w}/docs/${id}`)).data.signed, false)
+  assert.equal((await leo.req('POST', `${w}/docs/${id}/sign`, { version: 1 })).status, 409)
+})
+test('reasons for time off stay private, and nobody approves their own', async () => {
+  const day = new Date(Date.now() + 864e5).toISOString().slice(0, 10)
+  await mia.req('POST', w + '/notices', { start: day, end: day, reason: 'private thing' })
+  const { id } = (await mia.req('GET', w + '/notices')).data[0]
+  assert.equal((await mia.req('PATCH', `${w}/notices/${id}`, { status: 'approved' })).status, 403)
+  assert.equal((await boss.req('PATCH', `${w}/notices/${id}`, { status: 'approved' })).status, 200)
+  assert.ok(!JSON.stringify((await leo.req('GET', w + '/notices?view=away')).data).includes('private'))
+})
+test('lists check their fields and owners', async () => {
+  const c = (await boss.req('GET', w)).data.collections[0], p = `${w}/collections/${c.id}/records`
+  assert.equal((await leo.req('POST', p, { data: {} })).status, 400)
+  assert.equal((await leo.req('POST', p, { data: { group: 'A', link: 'javascript:x' } })).status, 400)
+  assert.equal((await mia.req('POST', p, { data: { group: 'A', status: 'Active' } })).status, 200)
+  const r = (await leo.req('GET', p)).data[0]
+  assert.equal((await leo.req('DELETE', `${p}/${r.id}`)).status, 403)
+})
+
+test('the menu and the list of sections stay in step', async () => {
+  const ws = async () => (await boss.req('GET', w)).data, a = await ws(), [home, allies] = a.pages.map((p: any) => p.id)
+  const heading = { id: 'h', kind: 'heading', label: 'Team' }, link = { id: 'l', kind: 'link', label: 'Bad', href: 'javascript:alert(1)' }
+  assert.equal((await leo.req('PUT', w + '/nav', a.nav)).status, 403)
+  assert.equal((await boss.req('PUT', w + '/nav', { items: [{ id: 'x', kind: 'page', pageId: allies }, heading, link], style: { bg: 'url(x)', width: 300 } })).status, 200)
+  let b = await ws()
+  assert.deepEqual(b.nav.items.map((i: any) => i.id), ['x', 'h', 'l'])
+  assert.equal(b.nav.items[2].href, ''); assert.equal(b.nav.style.bg, ''); assert.equal(b.nav.style.width, 300)
+  assert.equal(b.pages.find((p: any) => p.id === home).hidden, true, 'sections out of the menu are hidden')
+  assert.equal((await boss.req('PUT', w + '/nav', { items: [heading] })).status, 400)
+  await boss.req('PUT', w + '/pages', { pages: [home, allies].map((id) => ({ ...b.pages.find((p: any) => p.id === id), hidden: false })) })
+  b = await ws()
+  assert.deepEqual(b.nav.items.filter((i: any) => i.kind === 'page').map((i: any) => i.pageId).sort(), [home, allies].sort())
+  assert.ok(b.nav.items.some((i: any) => i.id === 'h'), 'headings survive')
+})
+test('files are checked by their content', async () => {
+  const send = (b: Browser, bytes: number[], kind: string) => { const f = new FormData(); f.append('kind', kind); f.append('file', new File([new Uint8Array(bytes)], 'My Font.ttf')); return app.request('http://dash.test/api' + w + '/upload', { method: 'POST', headers: { origin: 'http://dash.test', cookie: [...b.jar].map((x) => x.join('=')).join('; ') }, body: f }) }
+  const ttf = [0, 1, 0, 0, ...Array(20).fill(0)], svg = [...'<svg onload=1>'].map((x) => x.charCodeAt(0))
+  assert.equal((await send(boss, svg, 'image')).status, 400)
+  assert.equal((await send(boss, svg, 'font')).status, 400)
+  assert.equal((await send(mia, ttf, 'font')).status, 403)
+  assert.equal((await send(boss, ttf, 'font')).status, 200)
+  const font = (await boss.req('GET', w)).data.fonts[0]
+  assert.equal(font.name, 'My Font')
+  assert.equal((await boss.req('PATCH', w, { theme: { headingFont: 'custom:' + font.id } })).status, 200)
+  assert.equal((await boss.req('PATCH', w, { theme: { headingFont: "x';}" } })).status, 400)
+})
+test('the sign-in page only shows a company that asks for it', async () => {
+  const look = () => new Browser().req('GET', '/boot').then((r) => r.data.brand)
+  assert.equal(await look(), null)
+  await boss.req('PATCH', w, { signIn: { on: true, title: 'Hello' }, words: { Wall: 'News', Staff: '' } })
+  assert.equal((await look()).signIn.title, 'Hello')
+  assert.deepEqual((await boss.req('GET', w)).data.words, { Wall: 'News' })
+})
+
+// ---------- Permissions ----------
+const ranks = async () => Object.fromEntries((await boss.req('GET', w)).data.roles.map((r: any) => [r.id, r.perms]))
+test('teams add permissions, exceptions win, and blocked people stay out', async () => {
+  assert.equal((await leo.req('GET', w + '/leaderboard')).status, 403)
+  const made = await boss.req('POST', w + '/teams', { name: 'HR', color: '#0D69AC', perms: ['activity.all', 'staff.notes'], roles: [], people: [{ id: 30 }] })
+  assert.equal(made.status, 200)
+  assert.equal((await leo.req('GET', w + '/leaderboard')).status, 200)
+  const why = (await boss.req('GET', w + '/access/30')).data
+  assert.deepEqual(why.sources['activity.all'], [{ kind: 'team', name: 'HR' }])
+  await boss.req('PUT', w + '/access/30', { allow: [], deny: ['activity.all'] })
+  assert.equal((await leo.req('GET', w + '/leaderboard')).status, 403, 'a denied permission wins over the team')
+  await boss.req('PUT', w + '/access/30', { allow: [], deny: ['access'] })
+  assert.equal((await leo.req('GET', w)).status, 403)
+  await boss.req('PUT', w + '/access/30', { allow: [], deny: [] })
+  await boss.req('PUT', w + '/teams/' + made.data.id, { name: 'HR', color: '#0D69AC', perms: ['activity.all'], people: [{ id: 30, until: '2020-01-01' }] })
+  assert.equal((await leo.req('GET', w + '/leaderboard')).status, 403, 'expired members lose it')
+})
+test('someone in a team gets in even when their rank has no access, and survives a sync', async () => {
+  assert.equal((await guest.req('GET', w)).status, 403)
+  assert.equal((await boss.req('POST', w + '/people/find', { username: '@guest' })).data.id, 40)
+  await boss.req('POST', w + '/teams', { name: 'Helpers', color: '#0D69AC', perms: ['wall.view'], people: [{ id: 40 }] })
+  await sync(w.slice(3))
+  assert.equal((await guest.req('GET', w)).status, 200)
+  const helpers = (await boss.req('GET', w + '/permissions')).data.teams.find((x: any) => x.name === 'Helpers')
+  await boss.req('DELETE', w + '/teams/' + helpers.id)
+  assert.equal((await guest.req('GET', w)).status, 403)
+})
+test('nobody can hand out more than they have', async () => {
+  const p = await ranks()
+  await boss.req('PUT', w + '/roles', { perms: { 3: [...p[3], 'permissions'] }, limits: { 3: { rank: '2' } } })
+  assert.equal((await mia.req('PUT', w + '/roles', { perms: { 2: [...p[2], 'integrations'] } })).status, 403, 'a permission they lack')
+  assert.equal((await mia.req('PUT', w + '/roles', { perms: { 2: ['access', 'admin'] } })).status, 403, 'full control')
+  assert.equal((await mia.req('PUT', w + '/roles', { perms: { 3: p[2] } })).status, 403, 'their own rank')
+  assert.equal((await mia.req('PUT', w + '/access/20', { allow: ['wall.post'], deny: [] })).status, 403, 'themselves')
+  assert.equal((await mia.req('PUT', w + '/access/10', { allow: [], deny: ['access'] })).status, 403, 'the owner')
+  assert.equal((await mia.req('POST', w + '/teams', { name: 'X', color: '#0D69AC', perms: ['admin'], people: [{ id: 20 }] })).status, 403)
+  assert.equal((await mia.req('POST', w + '/teams', { name: 'X', color: '#0D69AC', perms: ['staff.rank'], people: [{ id: 30 }] })).status, 403, 'ranking without a ceiling')
+  assert.equal((await mia.req('PUT', w + '/roles', { perms: { 2: [...p[2], 'wall.post'] } })).status, 200)
+  await boss.req('PUT', w + '/roles', { perms: { 2: p[2] } })
+})
+test('the ceiling for changing ranks is respected', async () => {
+  assert.equal((await boss.req('PUT', w + '/roles', { perms: await ranks(), limits: { 3: { rank: '1' } } })).status, 200)
+  assert.equal((await mia.req('POST', w + '/staff/30/rank', { roleId: '1' })).status, 403, 'leo is above the ceiling')
+  await boss.req('PUT', w + '/roles', { perms: await ranks(), limits: {} })
+})
+test('seeing as someone else only looks', async () => {
+  const as = { 'x-view-as': '2' }
+  const seen = await boss.req('GET', w, undefined, as)
+  assert.equal(seen.data.me.perms.includes('wall.post'), false); assert.equal(seen.data.me.isOwner, false)
+  assert.equal((await boss.req('GET', w + '/audit', undefined, as)).status, 403)
+  assert.equal((await boss.req('POST', w + '/posts', { body: 'x' }, as)).status, 403)
+  assert.equal((await leo.req('GET', w, undefined, { 'x-view-as': '3' })).status, 403)
+})
+test('a canvas can be shared with chosen people only', async () => {
+  const pages = (await boss.req('GET', w)).data.pages, put = (b: Browser, id: string) => b.req('PUT', `${w}/pages/${id}/blocks`, { blocks: [] })
+  await boss.req('PUT', w + '/pages', { pages: pages.map((p: any, i: number) => ({ ...p, editors: i === 0 ? ['u:30'] : [] })) })
+  assert.equal((await put(leo, pages[0].id)).status, 200)
+  assert.equal((await put(leo, pages[1].id)).status, 403)
+  assert.equal((await mia.req('PUT', `${w}/pages/${pages[0].id}/blocks`, { blocks: [] })).status, 403)
+})
+
+// ---------- Forms ----------
+test('forms: conditions, grading, one answer each, review and rank', async () => {
+  const fields = [
+    { id: 'a', type: 'one', label: 'Been staff?', required: true, options: ['Yes', 'No'] },
+    { id: 'b', type: 'long', label: 'Where?', required: true, min: 5, showIf: { id: 'a', values: ['Yes'] } },
+    { id: 'c', type: 'many', label: 'Pick', required: true, options: ['1', '2', '3'], correct: ['1', '2'], points: 3 },
+  ]
+  assert.equal((await leo.req('POST', w + '/forms', { name: 'X' })).status, 403)
+  const { data: { id } } = await boss.req('POST', w + '/forms', { name: 'Join us', fields, settings: {} })
+  const wid = w.slice(3), url = `/forms/${wid}/join-us`, send = (b: Browser, answers: object) => b.req('POST', url, { answers })
+  assert.equal((await send(guest, { a: 'No', c: ['1'] })).status, 403, 'closed until it is opened')
+  assert.equal((await boss.req('PUT', `${w}/forms/${id}`, { open: true, settings: { who: 'anyone', once: true, acceptRole: '2', reviewers: ['u:30'] } })).status, 200)
+  const shown = await guest.req('GET', url)
+  assert.ok(!JSON.stringify(shown.data.form.fields).includes('correct'), 'the right answers never leave the server')
+  assert.equal((await new Browser().req('GET', url)).data.why, 'signin')
+  assert.equal((await send(new Browser(), { a: 'No', c: ['1'] })).status, 403)
+  assert.equal((await send(guest, { a: 'Yes', c: ['1'] })).status, 400, 'the condition applies')
+  assert.equal((await send(guest, { a: 'No', c: ['9'] })).status, 400)
+  assert.equal((await send(guest, { a: 'No', b: 'should be dropped', c: ['2', '1'] })).status, 200)
+  assert.equal((await send(guest, { a: 'No', c: ['1'] })).status, 403)
+  assert.equal((await mia.req('GET', `${w}/forms/${id}/submissions`)).status, 200)
+  const [s] = (await leo.req('GET', `${w}/forms/${id}/submissions`)).data
+  assert.equal(s.score, 3)
+  const full = (await leo.req('GET', `${w}/forms/${id}/submissions/${s.id}`)).data
+  assert.deepEqual(full.answers, { a: 'No', c: ['2', '1'] })
+  assert.equal((await guest.req('GET', `${w}/forms/${id}/submissions`)).status, 403)
+  await leo.req('POST', `${w}/forms/${id}/submissions/${s.id}/vote`, { value: 1 })
+  calls.length = 0
+  const done = await leo.req('POST', `${w}/forms/${id}/submissions/${s.id}/decide`, { status: 'accepted', reply: 'Welcome!', rank: true })
+  assert.deepEqual(done.data, { ranked: 'Crew' })
+  assert.ok(calls.some((c) => c.url.endsWith(':assignRole') && c.body.role === 'groups/777/roles/2'))
+  assert.deepEqual((await guest.req('GET', url)).data.mine.map((m: any) => [m.status, m.reply]), [['accepted', 'Welcome!']])
+  assert.equal((await guest.req('GET', w)).status, 200, 'the new rank already lets them in')
+})
+test('forms: only someone who can give a rank can put it as a reward', async () => {
+  const p = await ranks()
+  await boss.req('PUT', w + '/roles', { perms: { 3: [...p[3].filter((x: string) => x !== 'staff.rank'), 'forms.manage'] } })
+  const { data: { id } } = await mia.req('POST', w + '/forms', { name: 'Sneaky' })
+  assert.equal((await mia.req('PUT', `${w}/forms/${id}`, { settings: { acceptRole: '3' } })).status, 403)
+  assert.equal((await mia.req('PUT', `${w}/forms/${id}`, { open: true, settings: { who: 'staff', audience: ['3'] } })).status, 200)
+  assert.equal((await leo.req('GET', `/forms/${w.slice(3)}/sneaky`)).data.why, 'This form is only for part of the team.')
+  assert.equal((await new Browser().req('GET', `/forms/${w.slice(3)}/sneaky`)).data.form, null, 'nothing is shown before signing in')
+})
+test('forms: anonymous answers keep no name', async () => {
+  const { data: { id } } = await boss.req('POST', w + '/forms', { name: 'Ideas', fields: [{ id: 'q', type: 'long', label: 'Idea', required: true }] })
+  await boss.req('PUT', `${w}/forms/${id}`, { open: true, settings: { who: 'anonymous' } })
+  assert.equal((await leo.req('POST', `/forms/${w.slice(3)}/ideas`, { answers: { q: 'More pizza' } })).status, 200)
+  assert.equal((await boss.req('GET', `${w}/forms/${id}/submissions`)).data[0].person, null)
+  assert.equal((await import('../server/db.ts')).get("SELECT user_id FROM submissions WHERE form_id=?", id)!.user_id, null)
+})
+
+// ---------- Working together ----------
+test('two people saving the same canvas: the second one is warned, and nothing is lost', async () => {
+  const page = (await boss.req('GET', w)).data.pages[1], url = `${w}/pages/${page.id}`, one = (id: string) => [{ id, type: 'text', x: 0, y: 0, w: 4, h: 2, props: { text: id }, style: {} }]
+  assert.equal((await boss.req('PUT', url + '/blocks', { blocks: one('first'), rev: page.rev })).data.rev, page.rev + 1)
+  assert.equal((await boss.req('PUT', url + '/blocks', { blocks: one('second'), rev: page.rev })).status, 409)
+  assert.equal((await boss.req('PUT', url + '/blocks', { blocks: one('second'), rev: page.rev, force: true })).status, 200)
+  const old = (await boss.req('GET', url + '/versions')).data
+  assert.deepEqual(old.slice(0, 2).map((v: any) => v.blocks[0].id), ['second', 'first'])
+  assert.equal((await leo.req('GET', url + '/versions')).status, 403)
+})
+test('hidden blocks are only sent to who can edit them', async () => {
+  const page = (await boss.req('GET', w)).data.pages[1]
+  await boss.req('PUT', `${w}/pages/${page.id}/blocks`, { blocks: [{ id: 's', type: 'text', x: 0, y: 0, w: 4, h: 2, hidden: true, props: { text: 'surprise' }, style: {} }] })
+  assert.ok(JSON.stringify((await boss.req('GET', w)).data.pages).includes('surprise'))
+  assert.ok(!JSON.stringify((await leo.req('GET', w)).data.pages).includes('surprise'))
+})
+test('mentions, reviews and policies reach the right people', async () => {
+  const kinds = async (b: Browser) => (await b.req('GET', w + '/notifications')).data.map((n: any) => n.kind)
+  await boss.req('POST', w + '/notifications/seen'); await leo.req('POST', w + '/notifications/seen')
+  const before = (await kinds(mia)).length
+  await boss.req('POST', w + '/posts', { body: 'Well done @leo and @nobody' })
+  assert.equal((await kinds(leo))[0], 'mention'); assert.equal((await kinds(mia)).length, before)
+  await boss.req('POST', w + '/docs', { kind: 'policy', title: 'New rules', body: 'x', roles: ['3'] })
+  assert.equal((await kinds(mia))[0], 'policy'); assert.equal((await kinds(leo))[0], 'mention', 'not for those who can not read it')
+})
+test('search respects permissions', async () => {
+  const look = async (b: Browser, q: string) => (await b.req('GET', `${w}/search?q=${encodeURIComponent(q)}`)).data
+  assert.equal((await look(boss, 'new rules')).docs.length, 1); assert.equal((await look(leo, 'new rules')).docs.length, 0)
+  assert.deepEqual((await look(leo, 'mia')).people.map((p: any) => p.username), ['mia'])
+  assert.equal((await look(boss, '%%')).docs.length, 0, 'wildcards are plain text')
+})
+test('a reaction can be given and taken back', async () => {
+  const id = (await leo.req('GET', w + '/posts')).data[0].id, now = async () => (await leo.req('GET', w + '/posts')).data[0].reactions
+  await leo.req('POST', `${w}/posts/${id}/react`, { emoji: '🎉' }); await mia.req('POST', `${w}/posts/${id}/react`, { emoji: '🎉' })
+  assert.deepEqual(await now(), [{ emoji: '🎉', n: 2, mine: true, who: 'leo, mia' }])
+  await leo.req('POST', `${w}/posts/${id}/react`, { emoji: '🎉' }); assert.equal((await now())[0].n, 1)
+  assert.equal((await leo.req('POST', `${w}/posts/${id}/react`, { emoji: '<b>' })).status, 400)
+})
+test('a design travels with its lists and pictures, and without private things', async () => {
+  const png = Buffer.from('89504e470d0a1a0a0000000d', 'hex'), f = new FormData(); f.append('file', new File([png], 'a.png'))
+  const { url } = await (await app.request('http://dash.test/api' + w + '/upload', { method: 'POST', headers: { origin: 'http://dash.test', cookie: [...boss.jar].map((x) => x.join('=')).join('; ') }, body: f })).json() as any
+  const { pages, collections } = (await boss.req('GET', w)).data
+  await boss.req('PUT', `${w}/pages/${pages[1].id}/blocks`, { blocks: [{ id: 'i', type: 'image', x: 0, y: 0, w: 4, h: 4, props: { src: url }, style: {} }, { id: 'c', type: 'collection', x: 0, y: 4, w: 4, h: 4, props: { collectionId: collections[0].id }, style: {} }] })
+  const file = (await boss.req('GET', w + '/design')).data
+  assert.ok(file.files[url]); assert.ok(!/secret-key|robloxKey|"answers"/.test(JSON.stringify(file)))
+  assert.equal((await leo.req('GET', w + '/design')).status, 403)
+  const { data: other } = await boss.req('POST', '/workspaces', { name: 'Second', groupId: '777', language: 'en', timezone: 'UTC' }), v = '/w/' + other.id
+  assert.equal((await boss.req('POST', v + '/design', { design: file, look: true, pages: [1] })).status, 200)
+  const got = (await boss.req('GET', v)).data, [img, list] = got.pages[0].blocks
+  assert.notEqual(img.props.src, url); assert.match(img.props.src, /^\/uploads\/[0-9a-f]+\.png$/)
+  assert.equal(got.collections.length, 1); assert.equal(list.props.collectionId, got.collections[0].id); assert.notEqual(list.props.collectionId, collections[0].id)
+  const bad = structuredClone(file); bad.files[url] = Buffer.from('<svg onload=1>').toString('base64')
+  await boss.req('POST', v + '/design', { design: bad, pages: [1] })
+  assert.equal((await boss.req('GET', v)).data.pages[1].blocks[0].props.src, '', 'files that are not pictures are dropped')
+  await boss.req('DELETE', v, { name: 'Second' })
+})
+
+// ---------- The page of each person ----------
+test('people fill in their own details, and only the ones left to them', async () => {
+  const put = (b: Browser, id: number, body: object) => b.req('PATCH', `${w}/staff/${id}/info`, body), value = (r: any, id: string) => r.data.fields.find((f: any) => f.id === id)?.value
+  assert.equal((await put(leo, 30, { about: 'Hi', cover: '#112233', data: { discord: '@leo.air', birthday: '02-29', timezone: 'Asia/Tokyo' } })).status, 200)
+  const page = await mia.req('GET', w + '/staff/30')
+  assert.equal(value(page, 'discord'), 'leo.air'); assert.equal(value(page, 'birthday'), '02-29'); assert.equal(page.data.about, 'Hi')
+  assert.equal((await put(leo, 30, { data: { joined: '2020-01-01' } })).status, 403, 'the date is for managers')
+  assert.equal((await put(leo, 20, { about: 'x' })).status, 403); assert.equal((await put(mia, 10, { about: 'x' })).status, 403, 'not the owner')
+  assert.equal((await put(mia, 30, { data: { joined: '2020-01-01', manager: 20 } })).status, 200)
+  assert.deepEqual((await leo.req('GET', w + '/staff/20')).data.reports.map((p: any) => p.id), [30])
+  assert.equal((await put(boss, 20, { data: { manager: 30 } })).status, 400, 'nobody ends up above themselves')
+  for (const data of [{ birthday: '2009-02-03' }, { birthday: '13-40' }, { timezone: 'Mars/Base' }, { discord: '<b>' }, { joined: '2999-01-01' }, { nothing: 'x' }, { username: 'x' }]) assert.ok((await put(boss, 30, { data })).status >= 400, JSON.stringify(data))
+  await put(leo, 30, { coverImage: 'https://tracker.test/x.png' }); assert.equal((await leo.req('GET', w + '/staff/30')).data.coverImage, '', 'only uploaded pictures')
+  await put(leo, 30, { data: { birthday: '' } }); assert.equal(value(await leo.req('GET', w + '/staff/30'), 'birthday'), undefined)
+})
+test('the company decides the details and who reads them', async () => {
+  const start = (await boss.req('GET', w)).data.profile, own = { id: 'plane', kind: 'select', name: 'Plane', options: ['A320', 'B737'], edit: 'self', view: ['3'] }
+  assert.equal((await leo.req('PUT', w + '/profile-fields', { fields: [own] })).status, 403)
+  assert.equal((await boss.req('PUT', w + '/profile-fields', { fields: [...start.map((f: any) => (f.id === 'manager' ? { ...f, view: ['3'] } : f)), own] })).status, 200)
+  assert.equal((await leo.req('PATCH', w + '/staff/30/info', { data: { plane: 'Concorde' } })).status, 400)
+  assert.equal((await leo.req('PATCH', w + '/staff/30/info', { data: { plane: 'A320' } })).status, 200)
+  const has = async (b: Browser, id: number) => (await b.req('GET', `${w}/staff/${id}`)).data.fields.some((f: any) => f.id === 'plane')
+  assert.ok(await has(leo, 30), 'their own'); assert.ok(await has(mia, 30)); assert.ok(!(await has(leo, 20)))
+  assert.deepEqual((await leo.req('GET', w + '/staff/20')).data.reports, [], 'the chain is as private as its field')
+  assert.equal((await boss.req('PUT', w + '/profile-fields', { fields: [own, own] })).status, 400)
+})
+test('activity, history and time off keep what is private', async () => {
+  assert.equal((await leo.req('GET', w + '/staff/20/activity')).status, 403)
+  const mine = await leo.req('GET', w + '/staff/30/activity'); assert.equal(mine.status, 200); assert.equal(mine.data.weeks.length, 12)
+  await mia.req('POST', w + '/staff/30/log', { kind: 'note', body: 'private words' })
+  assert.ok(JSON.stringify((await mia.req('GET', w + '/staff/30/log')).data).includes('private words'))
+  assert.ok((await leo.req('GET', w + '/staff/30/log')).data.every((x: any) => x.kind === 'rank'), 'they only see their rank changes')
+  const day = new Date(Date.now() + 5 * 86400_000).toISOString().slice(0, 10)
+  await mia.req('POST', w + '/notices', { start: day, end: day, reason: 'personal thing' })
+  const seen = (await leo.req('GET', w + '/staff/20/notices')).data
+  assert.ok(seen.every((n: any) => n.status === 'approved' && !n.reason)); assert.ok(JSON.stringify((await mia.req('GET', w + '/staff/20/notices')).data).includes('personal thing'))
+  assert.equal((await guest.req('GET', w + '/staff/30')).status, 403)
+})
+
+// ---------- Small blocks ----------
+const place = (type: string, props = {}, extra = {}) => ({ id: 'w-' + type, type, x: 0, y: 0, w: 6, h: 6, props, style: {}, ...extra })
+test('polls: one vote each, hidden until you vote, only where the poll can be seen', async () => {
+  const pages = (await boss.req('GET', w)).data.pages, put = (b: object[], n = 1) => boss.req('PUT', `${w}/pages/${pages[n].id}/blocks`, { blocks: b }), url = w + '/polls/w-poll', props = { question: 'Day?', options: 'Fri\nSat\nSat\n' }
+  await put([place('poll', props)])
+  assert.equal((await leo.req('POST', url, { choice: 'Sun' })).status, 400)
+  await mia.req('POST', url, { choice: 'Sat' })
+  assert.deepEqual((await leo.req('GET', url)).data, { live: true, total: 1, votes: null, mine: '' })
+  await leo.req('POST', url, { choice: 'Fri' }); await leo.req('POST', url, { choice: 'Sat' })
+  assert.deepEqual((await leo.req('GET', url)).data, { live: true, total: 2, votes: { Sat: 2 }, mine: 'Sat' })
+  await put([place('poll', { ...props, closed: true })]); assert.equal((await leo.req('POST', url, { choice: 'Fri' })).status, 400)
+  await put([place('poll', props, { hidden: true })]); assert.equal((await leo.req('GET', url)).data.live, false); assert.equal((await leo.req('POST', url, { choice: 'Fri' })).status, 404)
+})
+test('small blocks ask for the same permissions as the lists they come from', async () => {
+  const get = async (b: Browser, x: string) => (await b.req('GET', w + '/widget/' + x)).status
+  for (const x of ['days?scope=all', 'hours?scope=all', 'groups', 'quotas', 'signatures', 'goal/none']) { assert.equal(await get(leo, x), 403, x); assert.equal(await get(mia, x), 200, x) }
+  for (const x of ['days', 'hours', 'hosts', 'birthdays', 'newcomers', 'times', 'org', 'career', 'answers']) { assert.equal(await get(leo, x), 200, x); assert.equal(await get(guest, x), 403, x) }
+  assert.equal((await leo.req('GET', w + '/widget/org')).data, null, 'the chain of command is limited to managers')
+})
+test('the calendar and the hours add up to the minutes of the visits', async () => {
+  const wid = w.slice(3), at = Date.now() - 3 * 86400_000
+  run("DELETE FROM activity WHERE wid=? AND user_id=30", wid); run('INSERT INTO activity(id,wid,user_id,start,end,job) VALUES(?,?,?,?,?,?)', 'long', wid, 30, at, at + 26 * 3600_000, 'x')
+  const sum = (x: number[]) => x.reduce((a, b) => a + b, 0), days = (await leo.req('GET', w + '/widget/days?weeks=6')).data, hours = (await leo.req('GET', w + '/widget/hours')).data
+  assert.equal(hours.length, 24); assert.ok(Math.abs(sum(hours) - 26 * 60) <= 24); assert.ok(Math.abs(sum(days.map((d: any) => d.minutes)) - 26 * 60) <= 3); assert.ok(days.every((d: any) => d.minutes <= 24 * 60))
+  assert.equal(new Date(days[0].date).getUTCDay(), 1, 'weeks start on Monday')
+})

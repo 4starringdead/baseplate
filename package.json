@@ -1,0 +1,45 @@
+{
+  "name": "baseplate",
+  "version": "0.1.0",
+  "description": "Self-hosted, fully customizable staff dashboard for Roblox groups",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build",
+    "start": "node --disable-warning=ExperimentalWarning server/index.ts",
+    "demo": "vite build && DEMO=1 node --disable-warning=ExperimentalWarning server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.2.0",
+    "hono": "^4.13.28",
+    "mongodb": "^8.0.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.2",
+    "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource-variable/nunito": "^6.0.1",
+    "@fontsource-variable/onest": "^6.0.1",
+    "@fontsource-variable/space-grotesk": "^6.0.1",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "lucide-react": "^1.97.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "wouter": "^3.13.0"
+  }
+}

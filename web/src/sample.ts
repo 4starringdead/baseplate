@@ -1,0 +1,32 @@
+// Made-up content for the wizard, so an empty company still shows how each block will look.
+import type { Person } from '../../shared/types.ts'
+import { t } from './i18n.ts'
+
+const p = (id: number, displayName: string): Person => ({ id, username: displayName.toLowerCase(), displayName, avatar: '' })
+export const PEOPLE = [p(1, 'Marlo'), p(2, 'Suki'), p(3, 'Tobias'), p(4, 'Wren'), p(5, 'Ines')]
+const H = 3600_000, now = Date.now()
+const day = (n: number) => new Date(now + n * 24 * H).toISOString().slice(0, 10)
+
+export const samples = {
+  posts: () => [
+    { id: '1', person: PEOPLE[0], body: t('Welcome to the team! Read the handbook before your first shift.'), image: '', pinned: true, at: now - 3 * H },
+    { id: '2', person: PEOPLE[1], body: t('Great work this weekend, we broke our attendance record.'), image: '', pinned: false, at: now - 20 * H },
+    { id: '3', person: PEOPLE[3], body: t('New uniforms are in the locker room.'), image: '', pinned: false, at: now - 50 * H },
+  ],
+  sessions: (typeId: string) => [2, 26, 50, 75].map((h, i) => ({ id: String(i), typeId, title: '', start: Math.ceil((now + h * H) / H) * H, minutes: 60, host: PEOPLE[i], claims: PEOPLE.slice(0, i).map((x) => ({ slot: '', person: x })) })),
+  quotas: () => [
+    { id: '1', name: t('Weekly activity'), metric: 'minutes' as const, unit: '', target: 120, period: 'week' as const, roles: [], endsAt: now + 80 * H, people: PEOPLE.slice(0, 4).map((x, i) => ({ person: x, value: [84, 130, 45, 0][i], away: i === 3 })) },
+    { id: '2', name: t('Host a session'), metric: 'hosted' as const, unit: '', target: 1, period: 'week' as const, roles: [], endsAt: now + 80 * H, people: PEOPLE.slice(0, 2).map((x, i) => ({ person: x, value: i, away: false })) },
+  ],
+  activity: (n: number) => { const days = Array.from({ length: n }, (_, i) => ({ date: day(i - n + 1), minutes: [40, 65, 0, 90, 120, 75, 30][i % 7] })); return { days, total: days.reduce((a, d) => a + d.minutes, 0) } },
+  leaderboard: () => PEOPLE.map((x, i) => ({ person: x, minutes: 310 - i * 55 })),
+  notices: () => [
+    { id: '1', person: PEOPLE[2], start: day(1), end: day(6), status: 'pending', reason: t('Exams') },
+    { id: '2', person: PEOPLE[3], start: day(-2), end: day(3), status: 'approved', reason: t('Family trip') },
+  ],
+  staff: () => PEOPLE.map((x, i) => ({ ...x, role: [t('Manager'), t('Supervisor'), t('Staff'), t('Staff'), t('Trainee')][i], roleId: '', roleIds: [], rank: 200 - i, away: i === 3, minutes: 310 - i * 55 })),
+  proposals: () => [{ id: '1', person: PEOPLE[3], from: t('Staff'), to: t('Supervisor'), up: true, reason: t('Has hosted every weekend for two months.'), note: '', status: 'pending' as const, at: now - 5 * H, decidedAt: null, author: PEOPLE[1], reviewer: null, canDecide: true, mine: false }],
+  sanctions: () => ({ limit: 3, people: [{ person: PEOPLE[2], role: t('Staff'), points: 2, items: [{ id: '1', name: t('Warning'), color: '#B7791F', points: 1, reason: t('Left a session without saying anything'), at: now - 60 * H, expiresAt: null, until: null, seenAt: null, reply: '', replyAt: null, revokedAt: null, revokeNote: '', revoker: null, author: PEOPLE[1], active: true }] }] }),
+  docs: (kind: string) => (kind === 'policy' ? [t('Code of conduct'), t('Uniform rules')] : [t('Staff handbook'), t('How to host a session'), t('Radio codes')]).map((title, i) => ({ id: String(i), kind, title, roles: [], version: 1, at: now - i * 30 * H, author: PEOPLE[0], signed: i === 0 })),
+  stat: () => ({ value: 42, before: 36 }),
+}
