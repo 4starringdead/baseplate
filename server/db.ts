@@ -1,12 +1,22 @@
 import { DatabaseSync } from 'node:sqlite'
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-export const DEMO = process.env.DEMO === '1'
+/** DEMO=1 tries it with a made-up company. DEMO=new is for creating that company: see company.ts. */
+export const NEW_DEMO = process.env.DEMO === 'new'
+export const DEMO = process.env.DEMO === '1' || NEW_DEMO
+export const DEMO_HOME = process.env.DEMO_HOME ?? fileURLToPath(new URL('../demo', import.meta.url))
 export const DATA_DIR = process.env.DATA_DIR ?? 'data'
 export const UPLOAD_DIR = join(DATA_DIR, 'uploads')
 mkdirSync(UPLOAD_DIR, { recursive: true })
+
+// The first time, the demo starts from the company saved in the project.
+if (DEMO && !NEW_DEMO && !existsSync(join(DATA_DIR, 'demo.db')) && existsSync(join(DEMO_HOME, 'company.db'))) {
+  cpSync(join(DEMO_HOME, 'company.db'), join(DATA_DIR, 'demo.db')); cpSync(join(DEMO_HOME, 'day'), join(DATA_DIR, 'demo-day'))
+  if (existsSync(join(DEMO_HOME, 'uploads'))) cpSync(join(DEMO_HOME, 'uploads'), UPLOAD_DIR, { recursive: true })
+}
 
 export const db = new DatabaseSync(join(DATA_DIR, DEMO ? 'demo.db' : 'baseplate.db'))
 db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=4000')

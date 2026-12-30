@@ -13,6 +13,7 @@
     "build": "vite build",
     "start": "node --disable-warning=ExperimentalWarning server/index.ts",
     "demo": "vite build && DEMO=1 node --disable-warning=ExperimentalWarning server/index.ts",
+    "demo:new": "vite build && DEMO=new DATA_DIR=data-new node --disable-warning=ExperimentalWarning server/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.ts"
   },

@@ -74,7 +74,12 @@ function Company({ wid, boot, reboot }: { wid: string; boot: Boot; reboot: () =>
     <Route path="/c/:wid/edit/:pid">{(p) => <EditPage id={p.pid} />}</Route>
     <Route path="/c/:wid/forms/:fid/design">{(p) => <FormDesign id={p.fid} />}</Route>
     <Route path="/c/:wid/menu-editor"><MenuPage boot={boot} /></Route>
-    <Route><Shell boot={boot} /></Route></Switch>}</div></WsCtx.Provider></OnlineCtx.Provider>
+    <Route>{boot.newDemo && !ws.me.viewing && <DemoBar />}<Shell boot={boot} /></Route></Switch>}</div></WsCtx.Provider></OnlineCtx.Provider>
+}
+
+function DemoBar() {
+  const save = async () => { if (!(await ask(t('Save it as the demo? It takes the place of the one that was there.'), t('Save as the demo'), true))) return; try { await call('/demo/save', 'POST'); toast(t('Saved. This is the demo now.')) } catch (e) { toast((e as Error).message, true) } }
+  return <div className="viewing demo-bar" role="status"><span>{t('You are creating the demo')}</span><button type="button" onClick={save}>{t('Save as the demo')}</button></div>
 }
 
 function EditPage({ id }: { id: string }) {

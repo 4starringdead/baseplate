@@ -47,7 +47,7 @@ export async function call<T = any>(path: string, method = 'GET', body?: unknown
 
 export type Boot = {
   brand: Pick<Workspace, 'name' | 'theme' | 'fonts' | 'signIn' | 'language'> | null
-  demo: boolean; needsOwner: boolean; oauth: boolean; phrase: boolean
+  demo: boolean; /** Creating the company that the demo will show. */ newDemo: boolean; needsOwner: boolean; oauth: boolean; phrase: boolean
   user: (Person & { instanceOwner: boolean }) | null
   workspaces: { id: string; name: string; logo: string; accent: string }[]
 }

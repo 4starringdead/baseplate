@@ -1,0 +1,32 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const dir = (n: string) => mkdtempSync(join(tmpdir(), `baseplate-${n}-`)), HOME = dir('home'), DIR = dir('new')
+Object.assign(process.env, { NODE_ENV: 'test', DATA_DIR: DIR, DEMO_HOME: HOME, PUBLIC_URL: 'http://demo.test', DEMO: 'new' })
+const { app } = await import('../server/index.ts'), { seed } = await import('../server/demo.ts'), { get, run, seal } = await import('../server/db.ts'), { freshen } = await import('../server/company.ts')
+seed()
+const req = async (method: string, path: string, body?: unknown) => { const form = body instanceof FormData, r = await app.request('http://demo.test/api' + path, { method, headers: { origin: 'http://demo.test', ...(!form && { 'content-type': 'application/json' }) }, body: form ? body : body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, data: await r.json().catch(() => null) as any } }
+
+test('whoever makes the demo creates the company, and whoever downloads it gets that one', async () => {
+  assert.equal((await req('GET', '/boot')).data.newDemo, true); assert.equal((await req('POST', '/demo/save')).status, 400)
+  const id = (await req('POST', '/workspaces', { name: 'Dani Air', owner: 'Dani', groupId: '1234567', language: 'en', timezone: 'Europe/Madrid' })).data.id, w = '/w/' + id
+  assert.equal((await req('POST', '/demo/save')).status, 409, 'not in the middle of the wizard'); assert.equal((await req('PATCH', w, { setupStep: null })).status, 200)
+  const people = (await req('GET', w + '/people')).data; assert.equal(people.length, 16); assert.ok(people.some((p: any) => p.displayName === 'Dani')); assert.ok((await req('GET', w + '/stat/minutes')).data.value > 0)
+  const file = new FormData(); file.append('file', new File([Buffer.from('89504e470d0a1a0a0000000000000000', 'hex')], 'a.png')); const pic = (await req('POST', w + '/upload', file)).data.url
+  await req('POST', w + '/posts', { body: 'Hello', image: pic }); run('UPDATE workspaces SET secrets=?', JSON.stringify({ robloxKey: seal('private') }))
+  assert.equal((await req('POST', '/demo/save')).status, 200); assert.deepEqual(readdirSync(HOME).sort(), ['company.db', 'day', 'uploads']); assert.deepEqual(readdirSync(join(HOME, 'uploads')), [pic.split('/').pop()])
+  const saved = new DatabaseSync(join(HOME, 'company.db')); assert.deepEqual({ ...saved.prepare('SELECT name, secrets FROM workspaces').get() }, { name: 'Dani Air', secrets: '{}' }); saved.close(); run("UPDATE workspaces SET secrets='{}'")
+  // Another computer, ten days later.
+  writeFileSync(join(HOME, 'day'), String(Math.floor(Date.now() / 86400_000) - 10)); const other = dir('other')
+  const said = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', `const { app } = await import('./server/index.ts'); (await import('./server/demo.ts')).seed(); const n = (await import('./server/company.ts')).freshen(); const at = (await import('./server/db.ts')).get("SELECT at FROM posts WHERE body='Hello'").at; const b = await (await app.request('http://demo.test/api/boot')).json(); const s = await app.request('http://demo.test/api/demo/save', { method: 'POST', headers: { origin: 'http://demo.test' } }); console.log(JSON.stringify([n, Math.round((at - Date.now()) / 86400000), b.workspaces.map((x) => x.name), b.user.displayName, b.newDemo, s.status]))`], { env: { ...process.env, DEMO: '1', DATA_DIR: other }, encoding: 'utf8' })
+  assert.deepEqual(JSON.parse(said.trim().split('\n').at(-1)!), [10, 10, ['Dani Air'], 'Dani', false, 404]); assert.ok(existsSync(join(other, 'uploads', pic.split('/').pop())))
+})
+test('the made-up company does not get old', () => {
+  const D = 86400_000, post = get('SELECT id, at FROM posts LIMIT 1')!; freshen(); assert.equal(freshen(), 0, 'once a day'); writeFileSync(join(DIR, 'demo-day'), String(Math.floor(Date.now() / D) - 3)); assert.equal(freshen(), 3); assert.equal(get('SELECT at FROM posts WHERE id=?', post.id)!.at, post.at + 3 * D)
+  assert.equal(get('SELECT COUNT(*) n FROM users')!.n, 16); assert.equal(freshen(), 0)
+})

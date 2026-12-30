@@ -8,13 +8,14 @@ import { designRoutes, kind as fileKind } from './design.ts'
 import { publicForms, staffForms } from './forms.ts'
 import { changed, liveRoutes, online, tell } from './live.ts'
 import { templateFor } from '../shared/templates.ts'
-import { all, DEMO, get, newId, run, seal, sha, tx, UPLOAD_DIR } from './db.ts'
+import { all, DEMO, get, NEW_DEMO, newId, run, seal, sha, tx, UPLOAD_DIR } from './db.ts'
 import { auth, currentUser, limit, needsOwner, profileKey, savePerson } from './auth.ts'
 import { blocks, color, date, fail, fields, icon, ids, int, list, nav, oneOf, pageLook, record, safeUrl, signIn, str, theme, words } from './input.ts'
 import { courseRoutes } from './courses.ts'
 import { departmentRoutes, headOf, leadersOf, leads } from './departments.ts'
 import { automationRoutes, wake } from './automations.ts'
 import { reportRoutes } from './report.ts'
+import { demo } from './company.ts'
 import { taskRoutes } from './tasks.ts'
 import { peopleRoutes } from './people.ts'
 import { canPropose, canSanction, disciplineRoutes } from './discipline.ts'
@@ -31,6 +32,7 @@ import { allowed, audit, can, chosen, membership, need, notify, readWorkspace, s
 
 export const api = new Hono()
 api.route('/auth', auth)
+api.route('/demo', demo)
 api.route('/forms', publicForms)
 restoreRoutes(api)
 
@@ -44,7 +46,7 @@ api.get('/boot', (c) => {
   const front = all('SELECT * FROM workspaces ORDER BY created_at').map(readWorkspace).find((w) => w.signIn.on)
   return c.json({
     brand: front ? { name: front.name, theme: { ...front.theme, css: '' }, fonts: front.fonts, signIn: front.signIn, language: front.language } : null,
-    demo: DEMO, needsOwner: needsOwner(), oauth: roblox.oauthEnabled(), phrase: !!profileKey(), user,
+    demo: DEMO, newDemo: NEW_DEMO, needsOwner: needsOwner(), oauth: roblox.oauthEnabled(), phrase: !!profileKey(), user,
     workspaces: user ? all('SELECT * FROM workspaces ORDER BY created_at').map(readWorkspace)
       .filter((w) => { const m = membership(w, user); return m.perms.has('access') || !!m.suspended }).map((w) => ({ id: w.id, name: w.name, logo: w.theme.logo, accent: w.theme.accent })) : [],
   })
@@ -68,12 +70,14 @@ api.post('/workspaces', async (c) => {
   const roles = DEMO ? demoRoles() : await roblox.groupRoles(groupId)
   const mine = DEMO ? [] : await roblox.userRoles(user.id, groupId).catch(() => [])
   const id = newId()
+  const fill = DEMO ? (await import('./demo.ts')).fill : null
   tx(() => {
     run('INSERT INTO workspaces(id,name,group_id,language,timezone,theme,setup_step,owner_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)', id, name, groupId, language, tz,
-      JSON.stringify(theme({ ...DEFAULT_THEME, ...v.theme })), 'database', user.id, Date.now())
+      JSON.stringify(theme({ ...DEFAULT_THEME, ...v.theme })), DEMO ? 'look' : 'database', user.id, Date.now())
     saveRoles(id, roles)
     run('INSERT INTO members VALUES(?,?,?)', id, user.id, JSON.stringify(mine))
     run('INSERT INTO session_types VALUES(?,?,?,?,?)', newId(), id, language === 'es' ? 'Entrenamiento' : 'Training', '#287F47', JSON.stringify([{ name: language === 'es' ? 'Entrenador' : 'Trainer', count: 2 }, { name: language === 'es' ? 'Asistente' : 'Attendee', count: 10 }]))
+    fill?.(id, roles.map((r) => r.id), v.owner ? str(v.owner, 'Your name', 40) : '')
   })
   return c.json({ id })
 })

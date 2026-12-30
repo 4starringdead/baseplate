@@ -12,6 +12,16 @@ npm run typecheck && npm test
 | A language | Copy `web/src/es.json` and register it in `web/src/i18n.ts` and in the language checks of `server/api.ts` |
 | A font | `FONTS` in `shared/types.ts` and its import in `web/src/main.tsx` |
 
+## Your own demo
+
+`npm run demo` shows Harbor Hotel, a made-up company. To show one of yours instead:
+
+1. Run `npm run demo:new` and create it with the wizard. It comes with a made-up team, and you write and design the rest.
+2. Choose **Save as the demo** in the bar at the top. It goes in the `demo` folder, without keys or accounts.
+3. Commit that folder. Whoever downloads the project gets that company, and each person changes only their own copy.
+
+Run it again whenever you want to change it. The dates move forward by themselves, so it never looks old.
+
 ## Where things are
 
 | Folder | What it has |

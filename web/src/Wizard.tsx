@@ -23,7 +23,7 @@ function Step({ title, text, children, foot, at, wide }: { title: string; text?:
 const Progress = ({ at }: { at: number }) => <div className="progress" role="img" aria-label={t('Step {a} of {b}', { a: at, b: 7 })}>{[1, 2, 3, 4, 5, 6, 7].map((i) => <i key={i} className={i < at ? 'done' : i === at ? 'now' : ''} />)}</div>
 
 export function NewCompany({ boot, onDone }: { boot: Boot; onDone: () => Promise<void> }) {
-  const [, go] = useLocation(), [v, set] = useState({ name: '', groupId: '', language: getLang() as string })
+  const [, go] = useLocation(), [v, set] = useState({ name: '', owner: '', groupId: boot.newDemo ? '1234567' : '', language: getLang() as string })
   const [group, setGroup] = useState<{ id: string; name: string; memberCount: number; icon: string } | null>(null), [error, setError] = useState(''), [recover, setRecover] = useState(false)
   const id = v.groupId.match(/\d{3,}/)?.[0] ?? ''
   useEffect(() => { applyTheme(DEFAULT_THEME) }, [])
@@ -31,17 +31,18 @@ export function NewCompany({ boot, onDone }: { boot: Boot; onDone: () => Promise
     setGroup(null); setError('')
     if (!id) return
     let live = true
-    const wait = setTimeout(() => call(`/group/${id}`).then((g) => { if (live) { setGroup(g); set((o) => ({ ...o, name: o.name || g.name })) } }, (e) => live && setError(e.message)), 500)
+    const wait = setTimeout(() => call(`/group/${id}`).then((g) => { if (live) { setGroup(g); set((o) => ({ ...o, name: o.name || (boot.newDemo ? '' : g.name) })) } }, (e) => live && setError(e.message)), 500)
     return () => { live = false; clearTimeout(wait) }
   }, [id])
-  return <Step at={1} title={t("Let's personalize your experience")} text={t('First, which Roblox group is this dashboard for?')}
+  return <Step at={1} title={t("Let's personalize your experience")} text={boot.newDemo ? t('Create the company that people will see when they try the demo. It comes with a made-up team, and you design everything else.') : t('First, which Roblox group is this dashboard for?')}
     foot={<>{boot.workspaces.length ? <Button kind="quiet" onClick={() => go('/')}>{t('Cancel')}</Button> : <span />}
       <Button kind="main" disabled={!group || !v.name.trim()} onClick={async () => { const w = await call('/workspaces', 'POST', { ...v, groupId: id, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }); await onDone(); go(`/c/${w.id}/setup`) }}>{t('Continue')}<ArrowRight size={17} /></Button></>}>
-    <Text label={t('Group link or ID')} autoFocus value={v.groupId} placeholder="https://www.roblox.com/communities/1234567" onChange={(groupId) => set({ ...v, groupId })} />
-    <div aria-live="polite">{group && <div className="group-found">{group.icon && <img src={group.icon} alt="" />}<div><b>{group.name}</b><small>{t('{n} members', { n: number(group.memberCount) })}</small></div><Check size={20} /></div>}{error && <p className="error">{error}</p>}</div>
+    {!boot.newDemo && <Text label={t('Group link or ID')} autoFocus value={v.groupId} placeholder="https://www.roblox.com/communities/1234567" onChange={(groupId) => set({ ...v, groupId })} />}
+    <div aria-live="polite">{group && !boot.newDemo && <div className="group-found">{group.icon && <img src={group.icon} alt="" />}<div><b>{group.name}</b><small>{t('{n} members', { n: number(group.memberCount) })}</small></div><Check size={20} /></div>}{error && <p className="error">{error}</p>}</div>
     <Text label={t('Company name')} value={v.name} maxLength={60} onChange={(name) => set({ ...v, name })} />
+    {boot.newDemo && <Text label={`${t('Name of the owner')} (${t('optional')})`} hint={t('People who try the demo are this person.')} placeholder="Marlo" value={v.owner} maxLength={40} onChange={(owner) => set({ ...v, owner })} />}
     <Segments label={t('Language')} value={v.language} onChange={async (l) => { await loadLang(l as Lang); setLang(l as Lang); set({ ...v, language: l }) }} options={Object.entries(LANGUAGES)} />
-    <button type="button" className="link" onClick={() => setRecover(true)}>{t('I already have a company saved in a database')}</button>
+    {!boot.demo && <button type="button" className="link" onClick={() => setRecover(true)}>{t('I already have a company saved in a database')}</button>}
     {recover && <Recover onClose={() => setRecover(false)} onDone={async (w) => { await onDone(); go(`/c/${w}`) }} />}
   </Step>
 }

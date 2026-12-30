@@ -5,7 +5,7 @@ import { DEFAULT_THEME, PERM_PRESETS } from '../shared/types.ts'
 import { FORM_STARTERS } from '../shared/forms.ts'
 import { FORM_LAYOUTS, localize, TEMPLATES } from '../shared/templates.ts'
 import { readFileSync } from 'node:fs'
-import { all, get, newId, run, tx } from './db.ts'
+import { all, get, NEW_DEMO, newId, run, tx } from './db.ts'
 import { addPage } from './api.ts'
 
 const H = 3600_000, D = 24 * H
@@ -15,24 +15,44 @@ const t = (s: string) => dict[s] ?? s
 const pick = (en: string, es: string) => (ES ? es : en)
 
 /** Details of the made-up people. */
-function details() {
+function details(w = 'demo') {
   const zones = ['Europe/Madrid', 'Europe/London', 'America/New_York', 'America/Mexico_City', 'Asia/Tokyo'], covers = ['#0D69AC', '#C4281C', '#6B327C', '#A05F35', '#12857F', '#287F47']
   const about = [pick('I run the hotel. Ask me anything.', 'Llevo el hotel. Preguntadme lo que queráis.'), pick('Front desk and trainings.', 'Recepción y entrenamientos.'), '', pick('Usually here on weekends.', 'Suelo estar los fines de semana.')]
   for (let i = 0; i < 16; i++) {
     const id = i + 1, joined = new Date(Date.now() - (40 + ((i * 97) % 700)) * D).toISOString().slice(0, 10)
     const data = { discord: `demo.${['marlo', 'suki', 'tobias', 'wren', 'ines', 'caspian', 'odette', 'rafi', 'linnea', 'bram', 'yuna', 'mateo', 'freya', 'idris', 'pilar', 'otis'][i]}`, birthday: `${String((i * 5) % 12 + 1).padStart(2, '0')}-${String((i * 11) % 27 + 1).padStart(2, '0')}`, timezone: zones[i % 5], joined, ...(id > 1 ? { manager: id < 5 ? 1 : id < 9 ? 2 + (i % 3) : 5 + (i % 4) } : {}) }
     if (i % 5 === 3) delete (data as Record<string, unknown>).discord
-    run('INSERT INTO person_info SELECT ?,id,? FROM users WHERE id=?', 'demo', JSON.stringify({ about: about[i] ?? '', cover: i ? covers[i % 6] : '', coverImage: '', data }), id)
+    run('INSERT INTO person_info SELECT ?,id,? FROM users WHERE id=?', w, JSON.stringify({ about: about[i] ?? '', cover: i ? covers[i % 6] : '', coverImage: '', data }), id)
+  }
+}
+
+const names = ['Marlo', 'Suki', 'Tobias', 'Wren', 'Ines', 'Caspian', 'Odette', 'Rafi', 'Linnea', 'Bram', 'Yuna', 'Mateo', 'Freya', 'Idris', 'Pilar', 'Otis']
+const people = () => names.forEach((n, i) => run('INSERT INTO users(id,username,display_name,instance_owner) VALUES(?,?,?,?)', i + 1, n.toLowerCase() + '_demo', n, +(i === 0)))
+const played = (w: string, now: number) => names.forEach((_, i) => { for (let d = 0; d < 16; d++) if ((i * 7 + d * 5) % 4) { const s = now - d * D - ((i % 5) + 2) * H; run('INSERT INTO activity(id,wid,user_id,start,end,job) VALUES(?,?,?,?,?,?)', newId(), w, i + 1, s, s + (15 + ((i * 13 + d * 29) % 70)) * 60000, 'demo') } })
+
+/** A new company in the demo gets a made-up team that already plays and hosts sessions. What it says and how it looks is up to whoever makes it. */
+export function fill(w: string, roleIds: string[], owner = '') {
+  const now = Date.now(), type = get('SELECT * FROM session_types WHERE wid=?', w), slot = type && JSON.parse(type.slots).at(-1).name
+  if (owner) run('UPDATE users SET display_name=? WHERE id=1', owner)
+  // From the lowest rank to the highest.
+  const [, trainee, staff, supervisor, manager, boss] = roleIds
+  names.forEach((_, i) => run('INSERT INTO members VALUES(?,?,?) ON CONFLICT DO UPDATE SET roles=excluded.roles', w, i + 1, JSON.stringify([i === 0 ? boss : i < 4 ? manager : i < 8 ? supervisor : i < 13 ? staff : trainee])))
+  for (const [id, perms] of [[boss, PERM_PRESETS.admin], [manager, PERM_PRESETS.manager], [supervisor, PERM_PRESETS.manager], [staff, PERM_PRESETS.staff], [trainee, PERM_PRESETS.staff]] as const) run('UPDATE roles SET perms=? WHERE wid=? AND id=?', JSON.stringify(perms), w, id)
+  for (let i = 1; i <= names.length; i++) run('INSERT INTO staff_seen(wid,user_id,at) VALUES(?,?,0)', w, i)
+  played(w, now); details(w)
+  if (type) for (let i = -6; i < 7; i++) {
+    const id = newId(); run('INSERT INTO sessions(id,wid,type_id,title,start,minutes,host_id) VALUES(?,?,?,?,?,?,?)', id, w, type.id, '', Math.floor((now + i * 0.9 * D) / H) * H + 3 * H, 60, (Math.abs(i) % 5) + 1)
+    for (let j = 0; j < 4; j++) run('INSERT OR IGNORE INTO claims VALUES(?,?,?)', id, slot, 6 + ((j * 3 + Math.abs(i)) % 10))
   }
 }
 
 export function seed() {
   const now = Date.now(), w = 'demo'
   if (get('SELECT 1 FROM users')) { if (get("SELECT 1 FROM workspaces WHERE id='demo'") && !get('SELECT 1 FROM person_info')) details(); return } // Keep what was changed the last time.
-  const names = ['Marlo', 'Suki', 'Tobias', 'Wren', 'Ines', 'Caspian', 'Odette', 'Rafi', 'Linnea', 'Bram', 'Yuna', 'Mateo', 'Freya', 'Idris', 'Pilar', 'Otis']
+  if (NEW_DEMO) return people()
   const roles: [string, number, number, readonly string[]][] = [['Owner', 255, 1, PERM_PRESETS.admin], ['Manager', 200, 3, PERM_PRESETS.manager], ['Supervisor', 100, 4, PERM_PRESETS.manager], ['Crew', 50, 5, PERM_PRESETS.staff], ['Trainee', 10, 3, PERM_PRESETS.staff], ['Member', 1, 1284, []]]
   tx(() => {
-    names.forEach((n, i) => run('INSERT INTO users(id,username,display_name,instance_owner) VALUES(?,?,?,?)', i + 1, n.toLowerCase() + '_demo', n, +(i === 0)))
+    people()
     run('INSERT INTO workspaces(id,name,group_id,language,timezone,theme,owner_id,created_at,synced_at) VALUES(?,?,?,?,?,?,?,?,?)', w, 'Harbor Hotel', '1234567', ES ? 'es' : 'en', 'Europe/Madrid', JSON.stringify(DEFAULT_THEME), 1, now, now)
     roles.forEach(([n, rank, count, perms], i) => run('INSERT INTO roles(wid,id,name,rank,member_count,perms) VALUES(?,?,?,?,?,?)', w, String(i + 1), n, rank, count, JSON.stringify(perms)))
     names.forEach((_, i) => run('INSERT INTO members VALUES(?,?,?)', w, i + 1, JSON.stringify([String(i === 0 ? 1 : i < 4 ? 2 : i < 8 ? 3 : i < 13 ? 4 : 5)])))
@@ -60,7 +80,7 @@ export function seed() {
     }).collectionId
     const posts = [pick('Summer uniforms are in the locker room. Please wear them from **Monday**.', 'Los uniformes de verano están en el vestuario. Usadlos a partir del **lunes**.'), pick('Thanks to everyone who covered the front desk on Saturday. We had 212 guests, a new record.', 'Gracias a quienes cubristeis la recepción el sábado. Tuvimos 212 huéspedes, un nuevo récord.'), pick('The elevator on floor 3 is fixed. Send guests there again.', 'El ascensor de la planta 3 ya funciona. Podéis volver a enviar huéspedes.'), pick('Reminder: trainees need two sessions before their first solo shift.', 'Recordatorio: quien está en prácticas necesita dos sesiones antes de su primer turno.')]
     posts.forEach((b, i) => run('INSERT INTO posts(id,wid,user_id,body,image,pinned,at) VALUES(?,?,?,?,?,?,?)', newId(), w, i + 1, b, '', +(i === 0), now - (i * 19 + 2) * H))
-    names.forEach((_, i) => { for (let d = 0; d < 16; d++) if ((i * 7 + d * 5) % 4) { const s = now - d * D - ((i % 5) + 2) * H; run('INSERT INTO activity(id,wid,user_id,start,end,job) VALUES(?,?,?,?,?,?)', newId(), w, i + 1, s, s + (15 + ((i * 13 + d * 29) % 70)) * 60000, 'demo') } })
+    played(w, now)
     run('INSERT INTO quotas(id,wid,name,metric,target,period,roles) VALUES(?,?,?,?,?,?,?)', newId(), w, t('Weekly activity'), 'minutes', 150, 'week', '[]')
     run('INSERT INTO quotas(id,wid,name,metric,target,period,roles) VALUES(?,?,?,?,?,?,?)', newId(), w, t('Host a session'), 'hosted', 1, 'week', '["1","2","3"]')
     const types = [[pick('Training', 'Entrenamiento'), '#287F47', [{ name: pick('Trainer', 'Entrenador'), count: 2 }, { name: t('Trainee'), count: 8 }]], [pick('Shift', 'Turno'), '#0D69AC', [{ name: pick('Front desk', 'Recepción'), count: 2 }, { name: pick('Security', 'Seguridad'), count: 3 }]]] as const

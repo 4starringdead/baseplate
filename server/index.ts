@@ -12,6 +12,7 @@ import { relative } from 'node:path'
 import { api } from './api.ts'
 import { needsOwner, PUBLIC_URL, SETUP_CODE } from './auth.ts'
 import { all, db, DEMO, UPLOAD_DIR } from './db.ts'
+import { freshen } from './company.ts'
 import { closeAll } from './live.ts'
 import { RobloxError } from './roblox.ts'
 import { startStorage, stopStorage } from './storage.ts'
@@ -58,7 +59,7 @@ app.onError((e, c) => {
 })
 
 if (process.env.NODE_ENV !== 'test') {
-  if (DEMO) (await import('./demo.ts')).seed()
+  if (DEMO) { (await import('./demo.ts')).seed(); freshen(); setInterval(freshen, 30 * 60_000) }
   const port = Number(process.env.PORT ?? 3000)
   const server = serve({ fetch: app.fetch, port }, () => {
     console.log(`\n  Baseplate is ready at ${PUBLIC_URL}`)
