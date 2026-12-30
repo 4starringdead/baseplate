@@ -784,3 +784,9 @@ test('approved time off can be revoked, keeping the days already taken', async (
   assert.equal((await leo.req('GET', w + '/notifications')).data.filter((x: any) => x.kind === 'notice-revoked' && x.data.note === 'We need you').length, 2)
   assert.equal((await leo.req('GET', w + '/notices?view=mine')).data.find((x: any) => x.id === 'next').note, 'We need you'); run('DELETE FROM notices')
 })
+test('documents can be downloaded as a PDF, only by who can read them', async () => {
+  const id = (await boss.req('POST', w + '/docs', { kind: 'doc', title: 'Guía: LR/MR "x"', body: '# Hi\n\n- One **two** 🎉\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n![x](https://other.site/a.png)', roles: ['3'], folderId: '', url: '' })).data.id
+  const pdf = (b: Browser) => app.request(`http://dash.test/api${w}/docs/${id}/pdf`, { headers: { cookie: [...b.jar].map((x) => x.join('=')).join('; ') } })
+  const r = await pdf(boss); assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'application/pdf'); assert.match(r.headers.get('content-disposition')!, /filename\*=UTF-8''Gu%C3%ADa%20LR%20MR%20x\.pdf/)
+  assert.equal(Buffer.from(await r.arrayBuffer()).subarray(0, 5).toString(), '%PDF-'); assert.equal((await pdf(leo)).status, 404); await boss.req('DELETE', w + '/docs/' + id)
+})

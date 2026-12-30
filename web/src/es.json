@@ -1918,5 +1918,8 @@
   "That time off is already over.": "Esa ausencia ya ha terminado.",
   "That time off was revoked. They have to ask again.": "Esa ausencia se revocó. Tiene que pedirla otra vez.",
   "That request no longer exists.": "Esa solicitud ya no existe.",
-  "Revoked time off": "Revocó una ausencia"
+  "Revoked time off": "Revocó una ausencia",
+  "Print": "Imprimir",
+  "Export PDF": "Exportar PDF",
+  "The PDF could not be made. Try again.": "No se ha podido hacer el PDF. Vuelve a intentarlo."
 }

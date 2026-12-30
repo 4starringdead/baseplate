@@ -2,6 +2,7 @@
 import type { Hono } from 'hono'
 import type { Audience } from '../shared/types.ts'
 import { fits } from './access.ts'
+import { limit } from './auth.ts'
 import { all, get, newId, run } from './db.ts'
 import { color, fail, ids, oneOf, safeUrl, str } from './input.ts'
 import { tell } from './live.ts'
@@ -90,10 +91,21 @@ export function docRoutes(ws: Hono<Env>) {
     const signed = new Map(all('SELECT doc_id, version FROM signatures WHERE user_id=?', c.get('me').id).map((r) => [r.doc_id, r.version])), tree = folders(c.get('w').id)
     return c.json(all(DOC + 'AND kind=? ORDER BY title COLLATE NOCASE', c.get('w').id, kindOf(c.req.query('kind'))).filter((r) => sees(c, tree, r)).map((r) => ({ ...shape(r), excerpt: excerpt(r.body), signed: signed.get(r.id) === r.version })))
   })
-  ws.get('/docs/:id', (c) => {
+  const readable = (c: Ctx) => {
     need(c, 'docs.view')
-    const tree = folders(c.get('w').id), r = get(DOC + 'AND d.id=?', c.get('w').id, c.req.param('id'))
-    if (!r || !sees(c, tree, r)) return fail('That document does not exist.', 404)
+    const r = get(DOC + 'AND d.id=?', c.get('w').id, c.req.param('id') ?? '')
+    return r && sees(c, folders(c.get('w').id), r) ? r : fail('That document does not exist.', 404)
+  }
+  ws.get('/docs/:id/pdf', async (c) => {
+    const r = readable(c), w = c.get('w')
+    limit(c, 'pdf', 20)
+    const { documentPdf } = await import('./pdf.ts'), day = new Intl.DateTimeFormat(w.language, { timeZone: w.timezone, dateStyle: 'long' }).format(r.at)
+    const pdf = await documentPdf({ title: r.title, body: r.body, url: r.url, by: `${r.display_name}, ${day}`, company: w.name, logo: w.theme.logo, accent: w.theme.accent, language: w.language })
+    const name = r.title.replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'document'
+    return c.body(new Uint8Array(pdf), 200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="document.pdf"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (x) => '%' + x.charCodeAt(0).toString(16).toUpperCase())}.pdf` })
+  })
+  ws.get('/docs/:id', (c) => {
+    const tree = folders(c.get('w').id), r = readable(c)
     const d = shape(r), sig = all('SELECT s.*, u.username, u.display_name, u.avatar FROM signatures s JOIN users u ON u.id=s.user_id WHERE doc_id=? AND version=?', d.id, d.version), who = audiences(tree, d.roles, d.folderId)
     const due = d.kind === 'policy' && can(c, 'docs.signatures') ? staff(c.get('w').id).filter((p) => inAll(p.tokens, who)) : null
     return c.json({ ...d, body: r.body, signed: sig.some((s) => s.user_id === c.get('me').id),

@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'wouter'
-import { ArrowUpRight, ChevronRight, FilePlus2, FileText, Folder, FolderPlus, LayoutGrid, List, Pencil, PenLine, Trash2 } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, FilePlus2, FileText, Folder, FolderPlus, LayoutGrid, List, Pencil, PenLine, Printer, FileDown, Trash2 } from 'lucide-react'
 import type { Person } from '../../../shared/types.ts'
-import { refreshAll, useData, useWs } from '../api.ts'
+import { refreshAll, useData, useWs, viewAs } from '../api.ts'
 import { ago, t } from '../i18n.ts'
 import { onColor } from '../theme.ts'
 import { samples } from '../sample.ts'
@@ -95,6 +95,12 @@ function DocBody({ d }: { d: FullDoc }) {
     {d.kind === 'policy' && <div className="sign">{d.signed ? <p>{t('You signed this policy.')}</p> : <Button kind={d.url ? 'soft' : 'main'} disabled={!!ws.me.viewing} onClick={async () => { await send(`/docs/${d.id}/sign`, 'POST', { version: d.version }); refreshAll(); toast(t('Signed')) }}><PenLine size={16} />{t('I have read it and I agree')}</Button>}</div>}
     {d.signatures && <section><h3>{t('Signatures')}</h3><p>{t('{a} signed, {b} missing', { a: d.signatures.done.length, b: d.signatures.missing.length })}</p><div className="faces">{d.signatures.missing.map((p) => <Who key={p.id} p={p} size={28} sub={t('Missing')} />)}</div></section>}</>
 }
+async function savePdf(wid: string, d: FullDoc) {
+  const r = await fetch(`/api/w/${wid}/docs/${d.id}/pdf`, viewAs ? { headers: { 'x-view-as': viewAs } } : undefined)
+  if (!r.ok) throw new Error(t((await r.json().catch(() => ({}))).error ?? 'The PDF could not be made. Try again.'))
+  const a = document.createElement('a'), url = URL.createObjectURL(await r.blob())
+  a.href = url; a.download = `${d.title.replace(/[\\/:*?"<>|]/g, ' ').trim() || 'document'}.pdf`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 30_000)
+}
 const useRemove = (id: string, done: () => void) => { const { send } = useWs(); return async () => { if (!(await ask(t('Delete this document? This cannot be undone.')))) return; await send(`/docs/${id}`, 'DELETE'); refreshAll(); done() } }
 
 /** Only for managing links, which have no page of their own. */
@@ -111,7 +117,7 @@ export function DocPage({ id }: { id: string }) {
   const dirs = useFolders(d?.kind ?? 'doc').data ?? [], way = d ? trail(dirs, d.folderId) : [], banner = way.findLast((f) => f.banner), remove = useRemove(id, () => go(back))
   useEffect(() => { if (d) document.title = `${d.title} – ${ws.name}` }, [d?.title, ws])
   return <div className="doc-page"><header className="doc-bar"><Link href={back} className="company">{ws.theme.logo ? <img className="logo" src={ws.theme.logo} alt="" /> : <span className="logo">{ws.name[0]?.toUpperCase()}</span>}<b>{ws.name}</b></Link>
-    {d && can('docs.manage') && !ws.me.viewing && <span className="row"><IconButton label={t('Delete')} onClick={remove}><Trash2 size={18} /></IconButton><Button small onClick={() => set(true)}><Pencil size={16} />{t('Edit')}</Button></span>}</header>
+    {d && <span className="row doc-tools">{d.body && <><Button small kind="quiet" onClick={() => print()}><Printer size={17} /><span>{t('Print')}</span></Button><Button small kind="quiet" onClick={() => savePdf(ws.id, d)}><FileDown size={17} /><span>{t('Export PDF')}</span></Button></>}{can('docs.manage') && !ws.me.viewing && <><IconButton label={t('Delete')} onClick={remove}><Trash2 size={18} /></IconButton><Button small onClick={() => set(true)}><Pencil size={16} />{t('Edit')}</Button></>}</span>}</header>
     <main>{data.error && !d ? <Empty action={<Link className="btn soft" href={back}>{t('Go back')}</Link>}>{data.error}</Empty> : !d ? <Skeleton /> : <article>
       {banner && <div className={`doc-cover ${banner.banner!.kind === 'image' ? 'has-image' : ''}`} style={banner.banner!.kind === 'image' ? { backgroundImage: `url(${JSON.stringify(banner.banner!.image)})` } : { backgroundColor: banner.color }} aria-hidden />}
       {way.length > 0 && <p className="doc-in">{way.map((f) => f.name).join(' / ')}</p>}<h1>{d.title}</h1><p className="muted doc-by">{t('{who}, {when}', { who: d.author.displayName, when: ago(d.at) })}</p><DocBody d={d} /></article>}</main>
