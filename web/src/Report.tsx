@@ -7,12 +7,12 @@ import type { Person } from '../../shared/types.ts'
 import { refreshTopic, useData, useWs } from './api.ts'
 import { Load, Panel, Who, WhoLink, type BlockProps } from './blocks/kit.tsx'
 import { saveFile } from './blocks/docs.tsx'
-import { duration, fullDate, isoDate, monthDay, number, t } from './i18n.ts'
+import { duration, fullDate, getLang, isoDate, monthDay, number, t } from './i18n.ts'
 import { samples } from './sample.ts'
 import { Button, Empty, IconButton, RolePicker, Skeleton, Toggle } from './ui.tsx'
 
 const move = (iso: string, days: number) => new Date(Date.parse(iso) + days * 86400_000).toISOString().slice(0, 10)
-const span = (r: Pick<Report, 'from' | 'to'>) => t('{from} to {to}', { from: r.from.slice(0, 7) === r.to.slice(0, 7) ? String(+r.from.slice(8)) : monthDay(r.from.slice(5)), to: fullDate(r.to) })
+const span = (r: Pick<Report, 'from' | 'to'>) => t('{from} to {to}', { from: getLang() === 'es' && r.from.slice(0, 7) === r.to.slice(0, 7) ? String(+r.from.slice(8)) : monthDay(r.from.slice(5)), to: fullDate(r.to) })
 function Change({ now, was }: { now: number; was: number }) {
   if (!was) return null
   const n = Math.round(((now - was) / was) * 100)
