@@ -1,16 +1,18 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowUpRight, ChevronRight, FilePlus2, FileText, Folder, FolderPlus, LayoutGrid, List, Pencil, PenLine } from 'lucide-react'
 import type { Person } from '../../../shared/types.ts'
 import { refreshAll, useData, useWs } from '../api.ts'
 import { ago, t } from '../i18n.ts'
+import { onColor } from '../theme.ts'
 import { samples } from '../sample.ts'
-import { ask, Button, ColorField, Dialog, Empty, IconButton, Long, RolePicker, Segments, Select, Text, toast } from '../ui.tsx'
+import { ask, Button, ColorField, Dialog, Empty, IconButton, ImageField, Long, RolePicker, Segments, Select, Text, toast } from '../ui.tsx'
 import { Load, Panel, Who, type BlockProps } from './kit.tsx'
 import { Md } from './team.tsx'
 
 type Doc = { id: string; kind: string; title: string; url: string; excerpt?: string; folderId: string; roles: string[]; version: number; at: number; author: Person; signed: boolean }
 type FullDoc = Doc & { body: string; signatures: { done: { person: Person; at: number }[]; missing: Person[] } | null }
-type DocFolder = { id: string; kind: string; name: string; color: string; roles: string[]; parentId: string }
+type Banner = { kind: 'color' | 'image'; image: string; text: string }
+type DocFolder = { banner?: Banner | null;  id: string; kind: string; name: string; color: string; roles: string[]; parentId: string }
 
 const site = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return url } }
 /** From the top folder to this one. */
@@ -21,6 +23,11 @@ const useFolders = (kind: string) => { const { can } = useWs(); return useData<D
 export function FolderSelect({ label, none, kind, value, onChange }: { label: string; none: string; kind: string; value: string; onChange: (v: string) => void }) {
   const list = useFolders(kind).data ?? []
   return <Select label={label} value={list.some((f) => f.id === value) ? value : ''} onChange={onChange} options={[['', none], ...paths(list)]} />
+}
+
+function FolderBanner({ name, color, banner, tool }: { name: string; color: string; banner: Banner; tool?: ReactNode }) {
+  const image = banner.kind === 'image' && banner.image
+  return <div className={`folder-banner ${image ? 'has-image' : ''}`} style={image ? { backgroundImage: `linear-gradient(to top, rgb(0 0 0 / .72), rgb(0 0 0 / .12) 78%), url(${JSON.stringify(image)})`, color: '#FFFFFF' } : { backgroundColor: color, color: onColor(color) }}>{tool}<h3>{name}</h3>{banner.text && <p>{banner.text}</p>}</div>
 }
 
 export function DocsBlock({ block }: BlockProps) {
@@ -46,8 +53,9 @@ export function DocsBlock({ block }: BlockProps) {
   return <Panel block={block} title={name} action={<>{mayEdit && <><Button small kind="quiet" onClick={() => setFolder('new')}><FolderPlus size={16} />{t('New folder')}</Button><Button small kind="quiet" onClick={() => setWrite('new')}><FilePlus2 size={16} />{policy ? t('New policy') : t('New doc')}</Button></>}<span className="view-switch" role="group" aria-label={t('View')}><IconButton label={t('List')} aria-pressed={!grid} onClick={() => look('list')}><List size={18} /></IconButton><IconButton label={t('Grid')} aria-pressed={grid} onClick={() => look('grid')}><LayoutGrid size={17} /></IconButton></span></>}>
     <Load from={data}>{(d) => { const s = q.trim().toLowerCase(), docs = s ? d.filter((x) => (!root || inside(x)) && x.title.toLowerCase().includes(s)) : d.filter((x) => (list.some((f) => f.id === x.folderId) ? x.folderId : '') === here), sub = s ? [] : list.filter((f) => f.parentId === here)
       return <>{d.length > 8 && <input type="search" className="doc-search" aria-label={t('Search')} placeholder={t('Search')} value={q} onChange={(e) => setQ(e.target.value)} />}
-        {!s && shown.length > 0 && <div className="crumb-row"><nav className="doc-way" aria-label={t('Folder')}><button type="button" onClick={() => setAt(root)}>{way[from]?.name ?? name}</button>{shown.map((f, i) => <span key={f.id}><ChevronRight size={15} aria-hidden />{i === shown.length - 1 ? <b aria-current="true">{f.name}</b> : <button type="button" onClick={() => setAt(f.id)}>{f.name}</button>}</span>)}</nav>{mayEdit && <IconButton label={t('Edit “{name}”', { name: shown.at(-1)!.name })} onClick={() => setFolder(shown.at(-1)!)}><Pencil size={16} /></IconButton>}</div>}
-        {sub.length + docs.length > 0 ? <ul className={grid ? 'doc-grid' : 'docs doc-list'}>{sub.map((f) => { const n = under(f.id); return <li key={f.id}><button type="button" onClick={() => setAt(f.id)}><span className={grid ? 'doc-paper folder' : 'doc-icon'} style={{ color: f.color }}><Folder size={grid ? 62 : 21} strokeWidth={grid ? 1.4 : 2} fill="currentColor" fillOpacity={.22} /></span><span><b>{f.name}</b><small>{n === 1 ? t('1 document') : t('{n} documents', { n })}</small></span>{!grid && <ChevronRight size={17} aria-hidden className="muted" />}</button></li> })}{docs.map(row)}</ul>
+        {!s && shown.length > 0 && <div className="crumb-row"><nav className="doc-way" aria-label={t('Folder')}><button type="button" onClick={() => setAt(root)}>{way[from]?.name ?? name}</button>{shown.map((f, i) => <span key={f.id}><ChevronRight size={15} aria-hidden />{i === shown.length - 1 ? <b aria-current="true">{f.name}</b> : <button type="button" onClick={() => setAt(f.id)}>{f.name}</button>}</span>)}</nav>{mayEdit && !way.at(-1)!.banner && <IconButton label={t('Edit “{name}”', { name: shown.at(-1)!.name })} onClick={() => setFolder(shown.at(-1)!)}><Pencil size={16} /></IconButton>}</div>}
+        {!s && way.at(-1)?.banner && <FolderBanner {...way.at(-1)!} banner={way.at(-1)!.banner!} tool={mayEdit && <IconButton label={t('Edit “{name}”', { name: way.at(-1)!.name })} onClick={() => setFolder(way.at(-1)!)}><Pencil size={16} /></IconButton>} />}
+        {sub.length + docs.length > 0 ? <ul className={grid ? 'doc-grid' : 'docs doc-list'}>{sub.map((f) => { const n = under(f.id); return <li key={f.id}><button type="button" onClick={() => setAt(f.id)}><span className={grid ? `doc-paper folder ${f.banner?.kind === 'image' ? 'has-image' : ''}` : 'doc-icon'} style={{ color: f.color, ...(grid && f.banner?.kind === 'image' && { backgroundImage: `url(${JSON.stringify(f.banner.image)})` }) }}><Folder size={grid ? 62 : 21} strokeWidth={grid ? 1.4 : 2} fill="currentColor" fillOpacity={.22} /></span><span><b>{f.name}</b><small>{n === 1 ? t('1 document') : t('{n} documents', { n })}</small></span>{!grid && <ChevronRight size={17} aria-hidden className="muted" />}</button></li> })}{docs.map(row)}</ul>
           : <Empty>{s ? t('Nothing with that name.') : here ? t('This folder is empty.') : mayEdit ? t('Nothing here yet. Write the first one.') : t('Nothing here yet.')}</Empty>}</> }}</Load>
     {open && <DocDialog id={open} onClose={() => setOpen('')} />}{write && <DocForm kind={kind} folder={here} onClose={() => setWrite('')} />}
     {folder && <FolderForm kind={kind} parent={here} start={folder === 'new' ? undefined : folder} list={list} onClose={(gone) => { if (gone) setAt(way.at(-2)?.id ?? root); setFolder(null) }} />}
@@ -55,15 +63,18 @@ export function DocsBlock({ block }: BlockProps) {
 }
 
 function FolderForm({ kind, parent, start, list, onClose }: { kind: string; parent: string; start?: DocFolder; list: DocFolder[]; onClose: (gone?: boolean) => void }) {
-  const { ws, send } = useWs(), [v, set] = useState({ kind, name: start?.name ?? '', color: start?.color ?? '#0D69AC', roles: start?.roles ?? [], parentId: start?.parentId ?? parent })
+  const { ws, send } = useWs(), [v, set] = useState({ kind, name: start?.name ?? '', color: start?.color ?? '#0D69AC', roles: start?.roles ?? [], parentId: start?.parentId ?? parent }), [kindOf, setKind] = useState<'' | Banner['kind']>(start?.banner?.kind ?? ''), [image, setImage] = useState(start?.banner?.image ?? ''), [text, setText] = useState(start?.banner?.text ?? '')
+  const banner: Banner | null = kindOf ? { kind: kindOf, image, text } : null
   const others = start ? list.filter((f) => !trail(list, f.id).some((x) => x.id === start.id)) : list
   return <Dialog title={start ? t('Edit folder') : t('New folder')} onClose={() => onClose()}>
     <Text label={t('Name')} value={v.name} maxLength={60} onChange={(name) => set({ ...v, name })} />
     <ColorField label={t('Color')} value={v.color} onChange={(color) => set({ ...v, color })} />
+    <Segments label={t('Banner')} value={kindOf} onChange={(x) => setKind(x as '')} options={[['', t('No banner')], ['color', t('Color')], ['image', t('Image')]]} />
+    {banner && <><FolderBanner name={v.name || t('Name')} color={v.color} banner={banner} />{kindOf === 'image' && <ImageField label={t('Banner image')} hint={t('A wide image looks best, like 1200 × 300.')} value={image} onChange={setImage} />}<Text label={`${t('Description')} (${t('optional')})`} value={text} maxLength={200} onChange={setText} /></>}
     {others.length > 0 && <Select label={t('Inside')} value={v.parentId} onChange={(parentId) => set({ ...v, parentId })} options={[['', t('No folder')], ...paths(list).filter(([id]) => others.some((f) => f.id === id))]} />}
     <RolePicker label={t('Who can open it')} hint={t('It also applies to everything inside.')} roles={ws.roles} value={v.roles} onChange={(roles) => set({ ...v, roles })} />
     <div className="row between">{start ? <Button kind="danger" onClick={async () => { if (!(await ask(t('Delete this folder?')))) return; await send(`/doc-folders/${start.id}`, 'DELETE'); refreshAll(); onClose(true) }}>{t('Delete')}</Button> : <span />}
-      <Button kind="main" disabled={!v.name.trim()} onClick={async () => { await send(start ? `/doc-folders/${start.id}` : '/doc-folders', start ? 'PUT' : 'POST', v); refreshAll(); toast(t('Saved')); onClose() }}>{t('Save')}</Button></div>
+      <Button kind="main" disabled={!v.name.trim() || (kindOf === 'image' && !image)} onClick={async () => { await send(start ? `/doc-folders/${start.id}` : '/doc-folders', start ? 'PUT' : 'POST', { ...v, banner }); refreshAll(); toast(t('Saved')); onClose() }}>{t('Save')}</Button></div>
   </Dialog>
 }
 

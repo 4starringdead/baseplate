@@ -143,7 +143,7 @@ ws.delete('/', async (c) => {
 /** Whoever designs something can use the company's pictures. */
 const designs = (c: Ctx) => can(c, 'design') || can(c, 'look') || can(c, 'forms.manage') || all('SELECT editors FROM pages WHERE wid=?', c.get('w').id).some((p) => chosen(c, JSON.parse(p.editors)))
 ws.post('/upload', async (c) => {
-  if (!can(c, 'wall.post') && !designs(c)) need(c, 'design')
+  if (!can(c, 'wall.post') && !can(c, 'docs.manage') && !can(c, 'courses.manage') && !designs(c)) need(c, 'design')
   limit(c, 'upload', 30)
   const { file, kind } = await c.req.parseBody()
   if (!(file instanceof File)) return fail('Choose a file.')
@@ -562,7 +562,7 @@ ws.get('/notices', (c) => {
     : view === 'review' ? all(base + "ORDER BY status='pending' DESC, at DESC LIMIT ?", w.id, mine ? 2000 : 60).filter((r) => !mine || mine.has(r.user_id)).slice(0, 60)
     : all(base + "AND status='approved' AND end>=? ORDER BY start LIMIT 60", w.id, today)
   // Reasons can be personal: only the person and whoever reviews can read them.
-  return c.json(rows.map((r) => ({ id: r.id, person: person(r), start: r.start, end: r.end, status: r.status, ...(every || mine || r.user_id === c.get('me').id ? { reason: r.reason, extra: JSON.parse(r.extra) } : { reason: '', extra: [] }) })))
+  return c.json(rows.map((r) => ({ id: r.id, person: person(r), start: r.start, end: r.end, status: r.status, ...(every || mine || r.user_id === c.get('me').id ? { reason: r.reason, note: r.note, extra: JSON.parse(r.extra) } : { reason: '', extra: [] }) })))
 })
 ws.post('/notices', async (c) => {
   need(c, 'notices.request')
@@ -575,13 +575,26 @@ ws.post('/notices', async (c) => {
   return c.json({ ok: true })
 })
 ws.patch('/notices/:id', async (c) => {
-  const status = oneOf((await c.req.json()).status, ['approved', 'denied'], 'Status')
-  const n = get('SELECT user_id, start, end FROM notices WHERE id=? AND wid=?', c.req.param('id'), c.get('w').id)
+  const v = await c.req.json(), status = oneOf(v.status, ['approved', 'denied', 'revoked'], 'Status')
+  const n = get('SELECT user_id, start, end, status FROM notices WHERE id=? AND wid=?', c.req.param('id'), c.get('w').id)
   const who = n && staff(c.get('w').id).find((p) => p.id === n.user_id)
   if (!who || !leads(c, who)) need(c, 'notices.manage')
   if (n?.user_id === c.get('me').id && !c.get('me').isOwner) fail('Someone else has to review your own request.', 403)
+  if (!n) return fail('That request no longer exists.', 404)
+  if (status === 'revoked') {
+    const today = localDay(c.get('w').timezone), yesterday = new Date(Date.UTC(today.y, today.m, today.d) - DAY).toISOString().slice(0, 10), note = str(v.note ?? '', 'Reason', 300, 0)
+    if (n.status !== 'approved') fail('Only approved time off can be revoked.', 409)
+    if (n.end < today.iso) fail('That time off is already over.', 409)
+    // The days they have already been away stay as they were: only what is left is taken back.
+    if (n.start < today.iso) run('UPDATE notices SET end=?, reviewer_id=?, note=? WHERE id=?', yesterday, c.get('me').id, note, c.req.param('id'))
+    else run("UPDATE notices SET status='revoked', reviewer_id=?, note=? WHERE id=?", c.get('me').id, note, c.req.param('id'))
+    tell(c.get('w').id, [n.user_id], 'notice-revoked', { from: n.start, to: n.end, note }, '', c.get('me').id)
+    audit(c, 'Revoked time off', `${who?.username ?? n.user_id}: ${n.start} – ${n.end}`)
+    return c.json({ ok: true })
+  }
+  if (n.status === 'revoked') fail('That time off was revoked. They have to ask again.', 409)
   run('UPDATE notices SET status=?, reviewer_id=? WHERE id=? AND wid=?', status, c.get('me').id, c.req.param('id'), c.get('w').id)
-  if (n) tell(c.get('w').id, [n.user_id], status === 'approved' ? 'notice-yes' : 'notice-no', { from: n.start, to: n.end }, '', c.get('me').id)
+  tell(c.get('w').id, [n.user_id], status === 'approved' ? 'notice-yes' : 'notice-no', { from: n.start, to: n.end }, '', c.get('me').id)
   audit(c, status === 'approved' ? 'Approved time off' : 'Denied time off')
   return c.json({ ok: true })
 })

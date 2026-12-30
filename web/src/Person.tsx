@@ -18,7 +18,7 @@ import { Extras, Mini, MiniText, type MiniProps } from './Mini.tsx'
 import { AddMinutes } from './Minutes.tsx'
 import { AssignDepartments } from './Permissions.tsx'
 import { PersonSelect } from './blocks/team.tsx'
-import { NoticeForm } from './blocks/work.tsx'
+import { NoticeForm, canRevoke, RevokeNote, RevokeNotice } from './blocks/work.tsx'
 
 
 type Detail = ProfileField & { value?: any; canEdit: boolean }
@@ -174,13 +174,13 @@ export function WriteEntry({ p, onClose, preview }: MiniProps & { p: Person; onC
 }
 
 // ---------- Time off ----------
-type Notice = { id: string; start: string; end: string; status: string; reason: string; extra?: Extra[] }
+type Notice = { note?: string; id: string; start: string; end: string; status: string; reason: string; extra?: Extra[] }
 function TimeOff({ p }: { p: Full }) {
   const { ws, can, send } = useWs(), self = p.id === ws.me.id, data = useData<Notice[]>(`/staff/${p.id}/notices`), [open, set] = useState(false), today = new Date().toLocaleDateString('sv')
-  const label: Record<string, string> = { pending: t('Pending'), approved: t('Approved'), denied: t('Denied') }, days = (n: Notice) => Math.round((Date.parse(n.end) - Date.parse(n.start)) / 86400_000) + 1
+  const label: Record<string, string> = { pending: t('Pending'), approved: t('Approved'), denied: t('Denied'), revoked: t('Revoked') }, [back, setBack] = useState<Notice | null>(null), days = (n: Notice) => Math.round((Date.parse(n.end) - Date.parse(n.start)) / 86400_000) + 1
   const act = (id: string, status: string) => send(`/notices/${id}`, 'PATCH', { status }).then(() => { refreshAll(); toast(label[status]) })
-  return <Card title={t('Time off')} action={self && can('notices.request') && <Button small onClick={() => set(true)}><Plus size={16} />{t('Request time off')}</Button>}><Load from={data}>{(d) => d.length ? <ul className="log">{d.map((n) => <li key={n.id} className={n.end < today ? 'past' : ''}><CalendarOff size={19} aria-hidden /><div><b>{n.start === n.end ? isoDate(n.start) : `${isoDate(n.start)} – ${isoDate(n.end)}`}</b><small>{days(n) === 1 ? t('1 day') : t('{n} days', { n: days(n) })}{n.start <= today && n.end >= today && n.status === 'approved' && `, ${t('now')}`}</small>{n.reason && <span>{n.reason}</span>}<Extras x={n.extra} /></div>
-    {n.status === 'pending' && !self && (can('notices.manage') || p.leads) ? <div className="row"><Button small onClick={() => act(n.id, 'approved')}><Check size={16} />{t('Approve')}</Button><IconButton label={t('Deny')} onClick={() => act(n.id, 'denied').catch((e) => toast(e.message, true))}><X size={16} /></IconButton></div> : <span className={`tag ${n.status}`}>{label[n.status]}</span>}</li>)}</ul> : <p className="muted">{self ? t("You haven't asked for time off.") : t('No time off.')}</p>}</Load>
-    {open && <NoticeForm onClose={() => set(false)} />}</Card>
+  return <Card title={t('Time off')} action={self && can('notices.request') && <Button small onClick={() => set(true)}><Plus size={16} />{t('Request time off')}</Button>}><Load from={data}>{(d) => d.length ? <ul className="log">{d.map((n) => <li key={n.id} className={n.end < today ? 'past' : ''}><CalendarOff size={19} aria-hidden /><div><b>{n.start === n.end ? isoDate(n.start) : `${isoDate(n.start)} – ${isoDate(n.end)}`}</b><small>{days(n) === 1 ? t('1 day') : t('{n} days', { n: days(n) })}{n.start <= today && n.end >= today && n.status === 'approved' && `, ${t('now')}`}</small>{n.reason && <span>{n.reason}</span>}<RevokeNote n={n} /><Extras x={n.extra} /></div>
+    {n.status === 'pending' && !self && (can('notices.manage') || p.leads) ? <div className="row"><Button small onClick={() => act(n.id, 'approved')}><Check size={16} />{t('Approve')}</Button><IconButton label={t('Deny')} onClick={() => act(n.id, 'denied').catch((e) => toast(e.message, true))}><X size={16} /></IconButton></div> : <><span className={`tag ${n.status}`}>{label[n.status]}</span>{canRevoke(n, today) && (!self || ws.me.isOwner) && (can('notices.manage') || p.leads) && !ws.me.viewing && <Button small kind="quiet" onClick={() => setBack(n)}>{t('Revoke')}</Button>}</>}</li>)}</ul> : <p className="muted">{self ? t("You haven't asked for time off.") : t('No time off.')}</p>}</Load>
+    {open && <NoticeForm onClose={() => set(false)} />}{back && <RevokeNotice n={{ ...back, person: p }} onClose={() => setBack(null)} />}</Card>
 }
 

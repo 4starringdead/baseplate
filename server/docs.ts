@@ -11,8 +11,9 @@ const person = (r: any) => ({ id: r.user_id, username: r.username, displayName: 
 const kindOf = (v: unknown) => oneOf(v, ['doc', 'policy'], 'Kind')
 
 // ---------- Who can see what ----------
-type Folder = { id: string; kind: string; name: string; color: string; roles: Audience; parentId: string }
-export const folders = (wid: string) => new Map(all('SELECT * FROM doc_folders WHERE wid=? ORDER BY name COLLATE NOCASE', wid).map((r): [string, Folder] => [r.id, { id: r.id, kind: r.kind, name: r.name, color: r.color, roles: JSON.parse(r.roles), parentId: r.parent_id }]))
+type Banner = { kind: 'color' | 'image'; image: string; text: string }
+type Folder = { banner: Banner | null;  id: string; kind: string; name: string; color: string; roles: Audience; parentId: string }
+export const folders = (wid: string) => new Map(all('SELECT * FROM doc_folders WHERE wid=? ORDER BY name COLLATE NOCASE', wid).map((r): [string, Folder] => [r.id, { id: r.id, kind: r.kind, name: r.name, color: r.color, roles: JSON.parse(r.roles), parentId: r.parent_id, banner: r.banner ? JSON.parse(r.banner) : null }]))
 /** Every audience someone has to be in: the one of the document and the ones of the folders it is inside. */
 export function audiences(tree: Map<string, Folder>, roles: Audience, folderId: string): Audience[] {
   const out = [roles], seen = new Set<string>()
@@ -52,20 +53,22 @@ export function docRoutes(ws: Hono<Env>) {
     // A folder can't end up inside itself.
     let depth = 1
     for (let f = tree.get(parentId); f; f = tree.get(f.parentId)) { if (f.id === id) fail('A folder can not go inside itself.'); if (++depth > 6) fail('That is too many folders inside each other.') }
-    return [kind, str(v.name, 'Name', 60), color(v.color), JSON.stringify(ids(v.roles)), parentId] as const
+    const banner: Banner | null = v.banner ? { kind: oneOf(v.banner.kind, ['color', 'image'] as const, 'Banner'), image: safeUrl(v.banner.image), text: str(v.banner.text ?? '', 'Text', 200, 0) } : null
+    if (banner?.kind === 'image' && !banner.image) fail('Choose an image for the banner.')
+    return [kind, str(v.name, 'Name', 60), color(v.color), JSON.stringify(ids(v.roles)), parentId, banner ? JSON.stringify(banner) : ''] as const
   }
   ws.post('/doc-folders', async (c) => {
     need(c, 'docs.manage')
     const v = folderInput(c, await c.req.json()), id = newId()
     if (get('SELECT COUNT(*) n FROM doc_folders WHERE wid=?', c.get('w').id)!.n >= 200) fail('There are too many folders.')
-    run('INSERT INTO doc_folders(kind,name,color,roles,parent_id,id,wid) VALUES(?,?,?,?,?,?,?)', ...v, id, c.get('w').id)
+    run('INSERT INTO doc_folders(kind,name,color,roles,parent_id,banner,id,wid) VALUES(?,?,?,?,?,?,?,?)', ...v, id, c.get('w').id)
     audit(c, 'Created a folder', v[1])
     return c.json({ id })
   })
   ws.put('/doc-folders/:id', async (c) => {
     need(c, 'docs.manage')
     const id = c.req.param('id'), v = folderInput(c, await c.req.json(), id)
-    if (!run('UPDATE doc_folders SET name=?,color=?,roles=?,parent_id=? WHERE id=? AND wid=? AND kind=?', v[1], v[2], v[3], v[4], id, c.get('w').id, v[0]).changes) fail('That folder no longer exists.', 404)
+    if (!run('UPDATE doc_folders SET name=?,color=?,roles=?,parent_id=?,banner=? WHERE id=? AND wid=? AND kind=?', v[1], v[2], v[3], v[4], v[5], id, c.get('w').id, v[0]).changes) fail('That folder no longer exists.', 404)
     audit(c, 'Edited a folder', v[1])
     return c.json({ id })
   })

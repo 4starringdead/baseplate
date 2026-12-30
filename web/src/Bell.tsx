@@ -12,6 +12,7 @@ function say({ kind, data: d }: Item): [React.ReactNode, string] {
     case 'mention': return [<AtSign />, t('{who} mentioned you: {text}', { who: d.who, text: d.text })]
     case 'notice': return [<CalendarOff />, t('{who} asks for time off, {days}', { who: d.who, days })]
     case 'notice-yes': return [<CalendarCheck />, t('Your time off was approved, {days}', { days })]
+    case 'notice-revoked': return [<CalendarOff />, d.note ? t('Your time off was revoked, {days}: {why}', { days, why: d.note }) : t('Your time off was revoked, {days}', { days })]
     case 'notice-no': return [<CalendarOff />, t('Your time off was denied, {days}', { days })]
     case 'rank': return [<Star />, t('Your rank is now {rank}', { rank: d.rank })]
     case 'department-in': return [<Building2 />, t('You are now in {name}', { name: d.name })]

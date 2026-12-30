@@ -118,7 +118,10 @@ CREATE TABLE course_people(course_id TEXT NOT NULL REFERENCES courses(id) ON DEL
     const p = JSON.parse(r.perms) as string[], more = [...(p.includes('quotas.manage') ? ['tasks.manage'] : []), ...(p.includes('docs.manage') ? ['courses.manage'] : [])]
     if (more.length) db.prepare(`UPDATE ${t} SET perms=? WHERE rowid=?`).run(JSON.stringify([...new Set([...p, ...more])]), r.rowid)
   }
-}]
+}, `
+ALTER TABLE doc_folders ADD COLUMN banner TEXT NOT NULL DEFAULT '';
+ALTER TABLE notices ADD COLUMN note TEXT NOT NULL DEFAULT '';
+`]
 
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
 for (let i = version; i < MIGRATIONS.length; i++) tx(() => { const m = MIGRATIONS[i]; if (typeof m === 'string') db.exec(m); else m(); db.exec(`PRAGMA user_version=${i + 1}`) })

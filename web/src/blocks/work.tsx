@@ -47,7 +47,7 @@ function QuotaForm({ start, onClose }: { start: Partial<Quota>; onClose: () => v
 }
 
 // ---------- Time off ----------
-type Notice = { id: string; person: Person; start: string; end: string; status: string; reason: string; extra?: Extra[] }
+type Notice = { note?: string; id: string; person: Person; start: string; end: string; status: string; reason: string; extra?: Extra[] }
 export function NoticesBlock({ block }: BlockProps) {
   const { ws, can, send } = useWs()
   const view: string = block.props.view ?? 'mine'
@@ -56,17 +56,28 @@ export function NoticesBlock({ block }: BlockProps) {
   const [open, set] = useState(false)
   if (blocked) return <Panel block={block} title={t('Requests')}><Empty>{t('Only reviewers see the requests of the team.')}</Empty></Panel>
   const act = async (id: string, status: string) => { await send(`/notices/${id}`, 'PATCH', { status }); refreshAll(); toast(status === 'approved' ? t('Approved') : t('Denied')) }
-  const label: Record<string, string> = { pending: t('Pending'), approved: t('Approved'), denied: t('Denied') }
+  const label: Record<string, string> = { pending: t('Pending'), approved: t('Approved'), denied: t('Denied'), revoked: t('Revoked') }, today = new Date().toLocaleDateString('sv')
+  const [back, setBack] = useState<Notice | null>(null)
   return (
     <Panel block={block} title={{ mine: t('My time off'), review: t('Requests'), away: t('Who is away') }[view]!} action={view === 'mine' && can('notices.request') && <Button small kind="quiet" onClick={() => set(true)}><Plus size={16} />{t('Request time off')}</Button>}>
       <Load from={data}>{(d) => d.length ? <ul className="log">{d.map((n) => <li key={n.id}><Avatar p={n.person} />
-        <div><b>{view === 'mine' ? `${isoDate(n.start)} – ${isoDate(n.end)}` : n.person.displayName}</b><small>{view !== 'mine' && `${isoDate(n.start)} – ${isoDate(n.end)}`}</small>{n.reason && <span>{n.reason}</span>}<Extras x={n.extra} /></div>
+        <div><b>{view === 'mine' ? `${isoDate(n.start)} – ${isoDate(n.end)}` : n.person.displayName}</b><small>{view !== 'mine' && `${isoDate(n.start)} – ${isoDate(n.end)}`}</small>{n.reason && <span>{n.reason}</span>}<RevokeNote n={n} /><Extras x={n.extra} /></div>
         {view === 'review' && n.status === 'pending' ? <div className="row"><Button small onClick={() => act(n.id, 'approved')}><Check size={16} />{t('Approve')}</Button><IconButton label={t('Deny')} onClick={() => act(n.id, 'denied').catch((e) => toast(e.message, true))}><X size={16} /></IconButton></div> : view !== 'away' && <span className={`tag ${n.status}`}>{label[n.status]}</span>}
+        {view === 'review' && canRevoke(n, today) && (n.person.id !== ws.me.id || ws.me.isOwner) && !ws.me.viewing && <Button small kind="quiet" onClick={() => setBack(n)}>{t('Revoke')}</Button>}
         {view === 'mine' && <IconButton label={t('Delete request')} onClick={async () => { await send(`/notices/${n.id}`, 'DELETE'); refreshAll() }}><Trash2 size={16} /></IconButton>}</li>)}</ul>
         : <Empty>{{ mine: t("You haven't asked for time off."), review: t('Nothing to review.'), away: t('Everyone is here.') }[view]}</Empty>}</Load>
-      {open && <NoticeForm onClose={() => set(false)} />}
+      {open && <NoticeForm onClose={() => set(false)} />}{back && <RevokeNotice n={back} onClose={() => setBack(null)} />}
     </Panel>
   )
+}
+/** Approved, and with some of it still ahead. */
+export const canRevoke = (n: Pick<Notice, 'status' | 'end'>, today: string) => n.status === 'approved' && n.end >= today
+export const RevokeNote = ({ n }: { n: Pick<Notice, 'note'> }) => (n.note ? <span className="muted">{t('Revoked: {why}', { why: n.note })}</span> : null)
+export function RevokeNotice({ n, onClose }: { n: Notice; onClose: () => void }) {
+  const { send } = useWs(), [note, set] = useState(''), begun = n.start < new Date().toLocaleDateString('sv')
+  return <Dialog title={t('Revoke time off')} onClose={onClose}><p>{t('{name} was going to be away {days}.', { name: n.person.displayName, days: `${isoDate(n.start)} – ${isoDate(n.end)}` })} {begun ? t('It stops counting from today. The days already taken stay approved.') : t('It stops counting, and their quotas are required again.')}</p>
+    <Long label={`${t('Reason')} (${t('optional')})`} hint={t('They will be told, with this reason.')} rows={3} value={note} onChange={set} />
+    <div className="row end"><Button onClick={onClose}>{t('Cancel')}</Button><Button kind="danger" onClick={async () => { await send(`/notices/${n.id}`, 'PATCH', { status: 'revoked', note }); refreshAll(); toast(t('Revoked')); onClose() }}>{t('Revoke')}</Button></div></Dialog>
 }
 export function NoticeForm({ onClose, preview }: MiniProps & { onClose: () => void }) {
   const { send } = useWs(), today = new Date().toLocaleDateString('sv')

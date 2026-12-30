@@ -769,3 +769,18 @@ test('documents bring their first words, without the formatting', async () => {
   const id = (await boss.req('POST', w + '/docs', { kind: 'doc', title: 'Grid', body: '# Hello\n\n- One **thing**\n- [Two](https://x.y)\n', roles: [], folderId: '', url: '' })).data.id
   assert.equal((await boss.req('GET', w + '/docs?kind=doc')).data.find((d: any) => d.id === id).excerpt, 'Hello\nOne thing\nTwo'); await boss.req('DELETE', w + '/docs/' + id)
 })
+test('folders can have a banner', async () => {
+  const make = (banner: unknown) => boss.req('POST', w + '/doc-folders', { kind: 'doc', name: 'Banner', color: '#0D69AC', roles: [], parentId: '', banner }), seen = async (id: string) => (await boss.req('GET', w + '/doc-folders?kind=doc')).data.find((f: any) => f.id === id).banner
+  assert.equal((await make({ kind: 'image', image: '', text: '' })).status, 400); assert.equal((await make({ kind: 'image', image: 'javascript:alert(1)', text: '' })).status, 400); assert.equal((await make({ kind: 'x' })).status, 400)
+  const id = (await make({ kind: 'image', image: 'https://x.y/a.png', text: 'Hi' })).data.id; assert.deepEqual(await seen(id), { kind: 'image', image: 'https://x.y/a.png', text: 'Hi' })
+  await boss.req('PUT', w + '/doc-folders/' + id, { kind: 'doc', name: 'Banner', color: '#0D69AC', roles: [], parentId: '', banner: null }); assert.equal(await seen(id), null); await boss.req('DELETE', w + '/doc-folders/' + id)
+})
+test('approved time off can be revoked, keeping the days already taken', async () => {
+  reset(); const ago = (d: number) => new Date(Date.now() - d * 86400_000).toISOString().slice(0, 10), put = (id: string, start: string, end: string, status: string) => run('INSERT INTO notices(id,wid,user_id,start,end,reason,status,at) VALUES(?,?,30,?,?,?,?,1)', id, w.slice(3), start, end, 'x', status), revoke = (b: Browser, id: string) => b.req('PATCH', w + '/notices/' + id, { status: 'revoked', note: 'We need you' }), row = (id: string) => get('SELECT * FROM notices WHERE id=?', id)!
+  put('next', ago(-2), ago(-6), 'approved'); put('now', ago(3), ago(-3), 'approved'); put('old', ago(9), ago(7), 'approved'); put('ask', ago(-2), ago(-3), 'pending')
+  assert.equal((await revoke(leo, 'next')).status, 403); assert.equal((await revoke(boss, 'old')).status, 409); assert.equal((await revoke(boss, 'ask')).status, 409); assert.equal((await revoke(boss, 'nope')).status, 404)
+  assert.equal((await revoke(boss, 'next')).status, 200); assert.equal(row('next').status, 'revoked'); assert.equal((await boss.req('PATCH', w + '/notices/next', { status: 'approved' })).status, 409)
+  assert.equal((await revoke(boss, 'now')).status, 200); assert.equal(row('now').status, 'approved'); assert.ok(row('now').end < ago(0)); assert.equal((await boss.req('GET', w + '/stat/away')).data.value, 0)
+  assert.equal((await leo.req('GET', w + '/notifications')).data.filter((x: any) => x.kind === 'notice-revoked' && x.data.note === 'We need you').length, 2)
+  assert.equal((await leo.req('GET', w + '/notices?view=mine')).data.find((x: any) => x.id === 'next').note, 'We need you'); run('DELETE FROM notices')
+})

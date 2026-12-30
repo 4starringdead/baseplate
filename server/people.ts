@@ -96,7 +96,7 @@ export function peopleRoutes(ws: Hono<Env>, tools: {
   ws.get('/staff/:id/notices', (c) => {
     const w = c.get('w'), p = find(c), full = self(c, p) || can(c, 'notices.manage') || leads(c, p)
     return c.json(all(`SELECT * FROM notices WHERE wid=? AND user_id=? ${full ? '' : "AND status='approved'"} ORDER BY start DESC LIMIT 60`, w.id, p.id)
-      .map((r) => ({ id: r.id, start: r.start, end: r.end, status: r.status, reason: full ? r.reason : '', extra: full ? JSON.parse(r.extra) : [] })))
+      .map((r) => ({ id: r.id, start: r.start, end: r.end, status: r.status, reason: full ? r.reason : '', note: full ? r.note : '', extra: full ? JSON.parse(r.extra) : [] })))
   })
 
   ws.patch('/staff/:id/info', async (c) => {
