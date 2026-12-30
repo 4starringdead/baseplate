@@ -50,6 +50,24 @@ export async function roleMembers(groupId: string, roleId: string): Promise<Pers
   return out
 }
 
+/** The same list through Open Cloud. It also works when the group hides its members, which new groups do by default. */
+export async function roleMembersWithKey(groupId: string, roleId: string, apiKey: string): Promise<Person[]> {
+  const ids: number[] = []
+  let pageToken = ''
+  do {
+    const q = new URLSearchParams({ maxPageSize: '100', filter: `role == 'groups/${groupId}/roles/${roleId}'`, ...(pageToken && { pageToken }) })
+    const r = await call(`https://apis.roblox.com/cloud/v2/groups/${groupId}/memberships?${q}`, { headers: { 'x-api-key': apiKey } })
+    for (const m of r.groupMemberships ?? []) ids.push(Number(String(m.user).split('/').pop()))
+    pageToken = r.nextPageToken ?? ''
+  } while (pageToken)
+  const out: Person[] = []
+  for (let i = 0; i < ids.length; i += 100) {
+    const r = await call('https://users.roblox.com/v1/users', post({ userIds: ids.slice(i, i + 100), excludeBannedUsers: false }))
+    for (const u of r.data ?? []) out.push({ id: Number(u.id), username: u.name, displayName: u.displayName ?? u.name, avatar: '' })
+  }
+  return out
+}
+
 /** Role ids a user holds in a group. Roblox only lists the highest one here; a sync adds the rest. */
 export async function userRoles(userId: number, groupId: string): Promise<string[]> {
   const r = await call(`https://groups.roblox.com/v2/users/${userId}/groups/roles`)

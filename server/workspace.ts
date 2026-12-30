@@ -100,19 +100,21 @@ export function saveRoles(wid: string, fresh: Omit<Role, 'perms' | 'limits'>[]) 
 }
 
 const running = new Set<string>()
-/** Reads everything from Roblox first and writes in one go, so a failure halfway never locks anyone out. */
-export async function sync(wid: string) {
-  if (DEMO) { run('UPDATE workspaces SET synced_at=? WHERE id=?', Date.now(), wid); return }
-  if (running.has(wid)) return
+/** Reads everything from Roblox first and writes in one go, so a failure halfway never locks anyone out. Returns how many ranks it couldn't read. */
+export async function sync(wid: string): Promise<number> {
+  if (DEMO) { run('UPDATE workspaces SET synced_at=? WHERE id=?', Date.now(), wid); return 0 }
+  if (running.has(wid)) return 0
   running.add(wid)
   try {
     const groupId = get('SELECT group_id FROM workspaces WHERE id=?', wid)!.group_id
     const roles = await roblox.groupRoles(groupId)
     const book = readBook(wid), open = new Set([...book.roles.filter((r) => r.perms.length).map((r) => r.id), ...book.teams.flatMap((t) => t.roles)])
     const people = new Map<number, Person & { roles: string[] }>(), unread = new Set<string>()
+    const key = secrets(wid).robloxKey ?? process.env.ROBLOX_API_KEY
+    const list = (role: string) => roblox.roleMembers(groupId, role).catch((e) => { if (!key || e.status === 502) throw e; return roblox.roleMembersWithKey(groupId, role, key) })
     for (const r of roles.filter((r) => open.has(r.id))) {
       // Roblox can refuse to list one rank. The rest still load, and whoever had that rank keeps what they had.
-      const held = await roblox.roleMembers(groupId, r.id).catch((e) => { if (e.status !== 404) throw e; unread.add(r.id); return [] })
+      const held = await list(r.id).catch((e) => { if (e.status === 502 || !e.status) throw e; unread.add(r.id); return [] })
       for (const p of held) {
         const seen = people.get(p.id)
         if (seen) seen.roles.push(r.id); else people.set(p.id, { ...p, roles: [r.id] })
@@ -134,8 +136,9 @@ export async function sync(wid: string) {
         savePerson({ ...p, avatar: pics.get(p.id) ?? '' })
         run('INSERT INTO members VALUES(?,?,?) ON CONFLICT DO UPDATE SET roles=excluded.roles', wid, p.id, JSON.stringify(p.roles))
       }
-      run('UPDATE workspaces SET synced_at=? WHERE id=?', Date.now(), wid)
+      if (!unread.size) run('UPDATE workspaces SET synced_at=? WHERE id=?', Date.now(), wid)
     })
+    return unread.size
   } finally { running.delete(wid) }
 }
 export const syncSoon = (wid: string) => void sync(wid).catch((e) => console.error(`Sync failed for ${wid}: ${e.message}`))

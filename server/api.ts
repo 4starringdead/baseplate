@@ -364,7 +364,7 @@ ws.post('/people/find', async (c) => {
   run('INSERT INTO members VALUES(?,?,?) ON CONFLICT DO UPDATE SET roles=excluded.roles', w.id, p.id, JSON.stringify(held))
   return c.json(person(get('SELECT * FROM users WHERE id=?', p.id)))
 })
-ws.post('/sync', async (c) => { need(c, 'permissions'); limit(c, 'sync' + c.get('w').id, 3); await sync(c.get('w').id); return c.json({ people: staff(c.get('w').id).length }) })
+ws.post('/sync', async (c) => { need(c, 'permissions'); limit(c, 'sync' + c.get('w').id, 3); if (await sync(c.get('w').id)) fail('Roblox hides the member list of your group. Make it public in the settings of the group, or add an API key with group:read in Settings, Integrations.', 409); return c.json({ people: staff(c.get('w').id).length }) })
 
 trackerRoutes(ws)
 miniRoutes(ws)

@@ -29,6 +29,8 @@ globalThis.fetch = (async (input: any, init?: any) => {
   if (url.endsWith('/usernames/users')) { const n = JSON.parse(init.body).usernames[0]; return json({ data: Object.entries(USERS).filter(([, u]) => u.name === n).map(([id]) => ({ id: +id })) }) }
   if ((m = url.match(/users\.roblox\.com\/v1\/users\/(\d+)/))) return json({ id: +m[1], name: USERS[+m[1]].name, displayName: USERS[+m[1]].name })
   if ((m = url.match(/v2\/users\/(\d+)\/groups/))) return json({ data: [{ group: { id: 777 }, role: ROLES[USERS[+m[1]].role - 1] }] })
+  if (url.endsWith('users.roblox.com/v1/users')) return json({ data: JSON.parse(init.body).userIds.map((id: number) => ({ id, name: USERS[id].name, displayName: USERS[id].name })) })
+  if (url.includes('/memberships?') && url.includes('role+')) { const role = +url.match(/roles%2F(\d+)/)![1]; return json({ groupMemberships: Object.entries(USERS).filter(([, u]) => u.role === role).map(([id]) => ({ user: 'users/' + id })) }) }
   if (broken && url.includes(`/roles/${broken}/users`)) return new Response('{}', { status: 400 })
   if ((m = url.match(/roles\/(\d+)\/users/))) return json({ data: Object.entries(USERS).filter(([, u]) => u.role === +m![1]).map(([id, u]) => ({ userId: +id, username: u.name, displayName: u.name })) })
   if (url.endsWith('/groups/777/roles')) return json({ roles: ROLES })
@@ -102,10 +104,15 @@ test('a phrase in the profile opens the account when there is an API key', async
 
 test('a rank Roblox cannot list does not stop the others or lock anyone out', async () => {
   broken = 2
-  await sync(w.slice(3))
-  broken = 0
+  assert.equal(await sync(w.slice(3)), 1)
   assert.equal((await leo.req('GET', w)).status, 200, 'someone in that rank stays in')
   assert.equal((await mia.req('GET', w)).status, 200)
+  await boss.req('PUT', w + '/integrations', { robloxKey: 'rbx-key' })
+  run('DELETE FROM members WHERE user_id=30')
+  assert.equal(await sync(w.slice(3)), 0, 'with a key, a hidden member list can be read')
+  assert.equal((await leo.req('GET', w)).status, 200)
+  await boss.req('PUT', w + '/integrations', { robloxKey: '' })
+  broken = 0
 })
 
 test('only ranks with access get in', async () => {

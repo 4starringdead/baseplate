@@ -1618,5 +1618,6 @@
   "or with your profile": "o con tu perfil",
   "Signing in with your profile is not available here.": "Aquí no se puede entrar con el perfil.",
   "Roblox shows no description in your profile. Save it, and check in your Roblox privacy settings that everyone can see it.": "Roblox no muestra ninguna descripción en tu perfil. Guárdala y comprueba en la privacidad de Roblox que todo el mundo pueda verla.",
-  "Lets your team sign in with a phrase in their Roblox profile, and change ranks from here if you add the group:write scope. Create it in the Roblox Creator Dashboard.": "Permite que tu equipo entre con una frase en su perfil de Roblox, y cambiar rangos desde aquí si añades el permiso group:write. Créala en el Creator Dashboard de Roblox."
+  "Lets your team sign in with a phrase in their Roblox profile. With the group:read scope it also reads your staff if the group hides its members, and with group:write it changes ranks. Create it in the Roblox Creator Dashboard.": "Permite que tu equipo entre con una frase en su perfil de Roblox. Con el permiso group:read también lee tu staff si el grupo oculta sus miembros, y con group:write cambia rangos. Créala en el Creator Dashboard de Roblox.",
+  "Roblox hides the member list of your group. Make it public in the settings of the group, or add an API key with group:read in Settings, Integrations.": "Roblox oculta la lista de miembros de tu grupo. Hazla pública en los ajustes del grupo, o añade una clave de API con group:read en Ajustes, Integraciones."
 }
