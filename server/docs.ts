@@ -19,6 +19,8 @@ export function audiences(tree: Map<string, Folder>, roles: Audience, folderId: 
   for (let f = tree.get(folderId); f && !seen.has(f.id); f = tree.get(f.parentId)) { seen.add(f.id); out.push(f.roles) }
   return out
 }
+/** The first words of a document, without its formatting, for its picture in the grid. */
+const excerpt = (md: string) => md.slice(0, 900).replace(/```[\s\S]*?(```|$)|!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^[ \t]*(#{1,6}|>|[-*+]|\d+[.)])[ \t]+/gm, '').replace(/[*_`~|]/g, '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, 260)
 export const inAll = (tokens: string[], list: Audience[]) => list.every((a) => fits(tokens, a))
 const sees = (c: Ctx, tree: Map<string, Folder>, r: { roles: string; folder_id: string }) => can(c, 'docs.manage') || audiences(tree, JSON.parse(r.roles), r.folder_id).every((a) => allowed(c, a))
 
@@ -83,7 +85,7 @@ export function docRoutes(ws: Hono<Env>) {
   ws.get('/docs', (c) => {
     need(c, 'docs.view')
     const signed = new Map(all('SELECT doc_id, version FROM signatures WHERE user_id=?', c.get('me').id).map((r) => [r.doc_id, r.version])), tree = folders(c.get('w').id)
-    return c.json(all(DOC + 'AND kind=? ORDER BY title COLLATE NOCASE', c.get('w').id, kindOf(c.req.query('kind'))).filter((r) => sees(c, tree, r)).map((r) => ({ ...shape(r), signed: signed.get(r.id) === r.version })))
+    return c.json(all(DOC + 'AND kind=? ORDER BY title COLLATE NOCASE', c.get('w').id, kindOf(c.req.query('kind'))).filter((r) => sees(c, tree, r)).map((r) => ({ ...shape(r), excerpt: excerpt(r.body), signed: signed.get(r.id) === r.version })))
   })
   ws.get('/docs/:id', (c) => {
     need(c, 'docs.view')

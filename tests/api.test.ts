@@ -765,3 +765,7 @@ test('courses: lessons, an exam that keeps its answers, and the practical part',
   await boss.req('POST', at + '/people/30', { passed: false }); assert.equal((await need()).met, false, 'taken back')
   run("UPDATE workspaces SET promotion='{}'"); run('DELETE FROM courses'); reset()
 })
+test('documents bring their first words, without the formatting', async () => {
+  const id = (await boss.req('POST', w + '/docs', { kind: 'doc', title: 'Grid', body: '# Hello\n\n- One **thing**\n- [Two](https://x.y)\n', roles: [], folderId: '', url: '' })).data.id
+  assert.equal((await boss.req('GET', w + '/docs?kind=doc')).data.find((d: any) => d.id === id).excerpt, 'Hello\nOne thing\nTwo'); await boss.req('DELETE', w + '/docs/' + id)
+})

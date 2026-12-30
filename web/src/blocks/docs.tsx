@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowUpRight, ChevronRight, FilePlus2, FileText, Folder, FolderPlus, Pencil, PenLine } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, FilePlus2, FileText, Folder, FolderPlus, LayoutGrid, List, Pencil, PenLine } from 'lucide-react'
 import type { Person } from '../../../shared/types.ts'
 import { refreshAll, useData, useWs } from '../api.ts'
 import { ago, t } from '../i18n.ts'
@@ -8,7 +8,7 @@ import { ask, Button, ColorField, Dialog, Empty, IconButton, Long, RolePicker, S
 import { Load, Panel, Who, type BlockProps } from './kit.tsx'
 import { Md } from './team.tsx'
 
-type Doc = { id: string; kind: string; title: string; url: string; folderId: string; roles: string[]; version: number; at: number; author: Person; signed: boolean }
+type Doc = { id: string; kind: string; title: string; url: string; excerpt?: string; folderId: string; roles: string[]; version: number; at: number; author: Person; signed: boolean }
 type FullDoc = Doc & { body: string; signatures: { done: { person: Person; at: number }[]; missing: Person[] } | null }
 type DocFolder = { id: string; kind: string; name: string; color: string; roles: string[]; parentId: string }
 
@@ -27,6 +27,9 @@ export function DocsBlock({ block }: BlockProps) {
   const { ws, can } = useWs(), kind: string = block.props.kind ?? 'doc', policy = kind === 'policy', root: string = block.props.folder ?? ''
   const data = useData<Doc[]>(can('docs.view') ? `/docs?kind=${kind}` : null, samples.docs(kind)), dirs = useFolders(kind)
   const [at, setAt] = useState(root), [q, setQ] = useState(''), [open, setOpen] = useState(''), [write, setWrite] = useState(''), [folder, setFolder] = useState<DocFolder | 'new' | null>(null)
+  // Each person can choose, and it stays that way for them. Until then it is how the section was designed.
+  const [chosen, choose] = useState(() => { try { return localStorage.getItem(`docs-${kind}`) ?? '' } catch { return '' } }), grid = (chosen || block.props.view) === 'grid'
+  const look = (v: string) => { choose(v); try { localStorage.setItem(`docs-${kind}`, v) } catch { /* private mode */ } }
   const name = policy ? t('Policies') : t('Docs'), mayEdit = can('docs.manage') && !ws.me.viewing
   if (!can('docs.view')) return <Panel block={block} title={t('Docs')}><Empty>{t("Your rank can't read documents.")}</Empty></Panel>
   const list = dirs.data ?? [], way = trail(list, at), here = way.at(-1)?.id ?? '', from = way.findIndex((f) => f.id === root), shown = way.slice(from + 1)
@@ -36,14 +39,15 @@ export function DocsBlock({ block }: BlockProps) {
   const inside = (d: Doc) => trail(list, d.folderId).some((f) => f.id === here)
   const row = (d: Doc) => { const text = d.url ? site(d.url) : t('{who}, {when}', { who: d.author.displayName, when: ago(d.at) })
     // A plain doc with a link goes straight there. A policy opens first, because it has to be signed.
-    const body = <><span className="doc-icon">{d.url ? <ArrowUpRight size={19} /> : <FileText size={19} />}</span><span><b>{d.title}</b><small>{q && d.folderId ? `${trail(list, d.folderId).map((f) => f.name).join(' / ')}, ${text}` : text}</small></span></>
+    const edit = mayEdit && d.url && !policy && <IconButton label={t('Edit “{name}”', { name: d.title })} onClick={() => setOpen(d.id)}><Pencil size={16} /></IconButton>, state = policy && <span className={d.signed ? 'tag approved' : 'tag pending'}>{d.signed ? t('Signed') : t('To sign')}</span>
+    const body = grid ? <><span className={`doc-paper ${d.url ? 'goes' : ''}`} aria-hidden>{d.url ? <ArrowUpRight size={30} /> : <i>{d.excerpt || <FileText size={30} />}</i>}</span><span><b>{d.title}</b><small>{text}</small></span></> : <><span className="doc-icon">{d.url ? <ArrowUpRight size={19} /> : <FileText size={19} />}</span><span><b>{d.title}</b><small>{q && d.folderId ? `${trail(list, d.folderId).map((f) => f.name).join(' / ')}, ${text}` : text}</small></span></>
     return <li key={d.id}>{d.url && !policy ? <a href={d.url} target="_blank" rel="noopener noreferrer">{body}</a> : <button type="button" onClick={() => setOpen(d.id)}>{body}</button>}
-      {policy && <span className={d.signed ? 'tag approved' : 'tag pending'}>{d.signed ? t('Signed') : t('To sign')}</span>}{mayEdit && d.url && !policy && <IconButton label={t('Edit “{name}”', { name: d.title })} onClick={() => setOpen(d.id)}><Pencil size={16} /></IconButton>}</li> }
-  return <Panel block={block} title={name} action={mayEdit && <><Button small kind="quiet" onClick={() => setFolder('new')}><FolderPlus size={16} />{t('New folder')}</Button><Button small kind="quiet" onClick={() => setWrite('new')}><FilePlus2 size={16} />{policy ? t('New policy') : t('New doc')}</Button></>}>
+      {state}{edit}</li> }
+  return <Panel block={block} title={name} action={<>{mayEdit && <><Button small kind="quiet" onClick={() => setFolder('new')}><FolderPlus size={16} />{t('New folder')}</Button><Button small kind="quiet" onClick={() => setWrite('new')}><FilePlus2 size={16} />{policy ? t('New policy') : t('New doc')}</Button></>}<span className="view-switch" role="group" aria-label={t('View')}><IconButton label={t('List')} aria-pressed={!grid} onClick={() => look('list')}><List size={18} /></IconButton><IconButton label={t('Grid')} aria-pressed={grid} onClick={() => look('grid')}><LayoutGrid size={17} /></IconButton></span></>}>
     <Load from={data}>{(d) => { const s = q.trim().toLowerCase(), docs = s ? d.filter((x) => (!root || inside(x)) && x.title.toLowerCase().includes(s)) : d.filter((x) => (list.some((f) => f.id === x.folderId) ? x.folderId : '') === here), sub = s ? [] : list.filter((f) => f.parentId === here)
       return <>{d.length > 8 && <input type="search" className="doc-search" aria-label={t('Search')} placeholder={t('Search')} value={q} onChange={(e) => setQ(e.target.value)} />}
         {!s && shown.length > 0 && <div className="crumb-row"><nav className="doc-way" aria-label={t('Folder')}><button type="button" onClick={() => setAt(root)}>{way[from]?.name ?? name}</button>{shown.map((f, i) => <span key={f.id}><ChevronRight size={15} aria-hidden />{i === shown.length - 1 ? <b aria-current="true">{f.name}</b> : <button type="button" onClick={() => setAt(f.id)}>{f.name}</button>}</span>)}</nav>{mayEdit && <IconButton label={t('Edit “{name}”', { name: shown.at(-1)!.name })} onClick={() => setFolder(shown.at(-1)!)}><Pencil size={16} /></IconButton>}</div>}
-        {sub.length + docs.length > 0 ? <ul className="docs doc-list">{sub.map((f) => { const n = under(f.id); return <li key={f.id}><button type="button" onClick={() => setAt(f.id)}><span className="doc-icon" style={{ color: f.color }}><Folder size={21} fill="currentColor" fillOpacity={.22} /></span><span><b>{f.name}</b><small>{n === 1 ? t('1 document') : t('{n} documents', { n })}</small></span><ChevronRight size={17} aria-hidden className="muted" /></button></li> })}{docs.map(row)}</ul>
+        {sub.length + docs.length > 0 ? <ul className={grid ? 'doc-grid' : 'docs doc-list'}>{sub.map((f) => { const n = under(f.id); return <li key={f.id}><button type="button" onClick={() => setAt(f.id)}><span className={grid ? 'doc-paper folder' : 'doc-icon'} style={{ color: f.color }}><Folder size={grid ? 62 : 21} strokeWidth={grid ? 1.4 : 2} fill="currentColor" fillOpacity={.22} /></span><span><b>{f.name}</b><small>{n === 1 ? t('1 document') : t('{n} documents', { n })}</small></span>{!grid && <ChevronRight size={17} aria-hidden className="muted" />}</button></li> })}{docs.map(row)}</ul>
           : <Empty>{s ? t('Nothing with that name.') : here ? t('This folder is empty.') : mayEdit ? t('Nothing here yet. Write the first one.') : t('Nothing here yet.')}</Empty>}</> }}</Load>
     {open && <DocDialog id={open} onClose={() => setOpen('')} />}{write && <DocForm kind={kind} folder={here} onClose={() => setWrite('')} />}
     {folder && <FolderForm kind={kind} parent={here} start={folder === 'new' ? undefined : folder} list={list} onClose={(gone) => { if (gone) setAt(way.at(-2)?.id ?? root); setFolder(null) }} />}
