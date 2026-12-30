@@ -1683,5 +1683,12 @@
   "You are no longer in {name}": "Ya no estás en {name}",
   "Changed departments": "Cambió departamentos",
   "There are no departments yet. Create the first one in Settings.": "Aún no hay departamentos. Crea el primero en Ajustes.",
-  "Go to departments": "Ir a departamentos"
+  "Go to departments": "Ir a departamentos",
+  "1 person": "1 persona",
+  "{n} people": "{n} personas",
+  "Show it in the menu": "Mostrarla en el menú",
+  "While it is hidden only those who can edit it see it.": "Mientras está oculta solo la ve quien puede editarla.",
+  "Choose ranks, departments or people. Whoever can edit every section always sees it.": "Elige rangos, departamentos o personas. Quien puede editar todas las secciones la ve siempre.",
+  "Who sees {name}": "Quién ve {name}",
+  "Changed who sees a section": "Cambió quién ve una sección"
 }

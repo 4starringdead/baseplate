@@ -194,6 +194,17 @@ test('departments are given from the page of a person', async () => {
   for (const id of [a, b]) await boss.req('DELETE', w + '/teams/' + id); run('DELETE FROM notifications')
 })
 
+test('who sees each section', async () => {
+  const pages = async (b: Browser) => (await b.req('GET', w)).data.pages as { id: string; name: string; roles: string[] }[], one = (await pages(boss))[1], put = (b: Browser, v: object) => b.req('PUT', `${w}/pages/${one.id}/audience`, { roles: [], editors: [], hidden: false, ...v }), sees = async (b: Browser) => (await pages(b)).some((p) => p.id === one.id)
+  assert.equal(await sees(leo), true); assert.equal((await put(leo, {})).status, 403)
+  await put(boss, { roles: ['3'] }); assert.equal(await sees(leo), false); assert.equal(await sees(mia), true)
+  const { id } = (await boss.req('POST', w + '/teams', { name: 'Security', color: '#0D69AC', perms: ['access'], roles: [], people: [{ id: 30 }] })).data
+  await put(boss, { roles: ['g:' + id] }); assert.equal(await sees(leo), true, 'a department works too'); assert.equal(await sees(mia), false); assert.equal(await sees(boss), true)
+  await put(boss, { roles: ['u:20'] }); assert.equal(await sees(mia), true); assert.equal(await sees(leo), false)
+  await put(boss, { hidden: true }); assert.equal(await sees(mia), false)
+  await put(boss, {}); await boss.req('DELETE', w + '/teams/' + id)
+})
+
 test('only ranks with access get in', async () => {
   assert.equal((await new Browser().req('GET', w)).status, 401)
   assert.equal((await guest.req('GET', w)).status, 403)

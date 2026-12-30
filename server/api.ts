@@ -205,6 +205,14 @@ function addPage(wid: string, v: any) {
   return { id, collectionId }
 }
 ws.post('/pages', async (c) => { need(c, 'design'); const v = await c.req.json(); audit(c, 'Added a section', v.name); return c.json(tx(() => addPage(c.get('w').id, v))) })
+// Only who sees one section and who edits it, so it can be changed from the section itself without touching the rest.
+ws.put('/pages/:id/audience', async (c) => {
+  need(c, 'design')
+  const v = await c.req.json(), p = get('SELECT name FROM pages WHERE id=? AND wid=?', c.req.param('id'), c.get('w').id) ?? fail('That section no longer exists.', 404)
+  run('UPDATE pages SET roles=?, editors=?, hidden=? WHERE id=? AND wid=?', JSON.stringify(ids(v.roles)), JSON.stringify(ids(v.editors)), +!!v.hidden, c.req.param('id'), c.get('w').id)
+  audit(c, 'Changed who sees a section', p.name)
+  return c.json({ ok: true })
+})
 /** Sets the whole list of sections at once: used by the wizard and by the menu editor. */
 ws.put('/pages', async (c) => {
   need(c, 'design')

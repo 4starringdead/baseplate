@@ -1,12 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, Redirect, Route, Router, Switch, useLocation, type AroundNavHandler } from 'wouter'
-import { Menu, PanelLeft, Pencil, Search } from 'lucide-react'
+import { EyeOff, Lock, Menu, PanelLeft, Pencil, Search, Users } from 'lucide-react'
 import { DEFAULT_THEME } from '../../shared/types.ts'
 import { call, connect, forget, OnlineCtx, refreshTopic, setViewAs, STRUCTURE, useWs, viewAs, WsCtx, type Boot, type Here, type WsContext, type WsData } from './api.ts'
 import { Canvas, lookStyle } from './Canvas.tsx'
 import { loadLang, setLang, setWords, t } from './i18n.ts'
 import { Icon } from './icons.tsx'
+import { PageAudience, useAudience } from './Audience.tsx'
 import { Bell } from './Bell.tsx'
 import { DocDialog } from './blocks/docs.tsx'
 import { ProposalsDialog } from './Discipline.tsx'
@@ -96,7 +97,7 @@ function MenuPage({ boot }: { boot: Boot }) {
 
 function Shell({ boot }: { boot: Boot }) {
   const { ws, can } = useWs(), [path, go] = useLocation(), [slim, setSlim] = useState(() => { try { return localStorage.slim === '1' } catch { return false } })
-  const [drawer, setDrawer] = useState(false), [doc, setDoc] = useState(''), [search, setSearch] = useState(false), [proposals, setProposals] = useState(false)
+  const [drawer, setDrawer] = useState(false), [doc, setDoc] = useState(''), [search, setSearch] = useState(false), [proposals, setProposals] = useState(false), [audience, setAudience] = useState(false), says = useAudience()
   useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearch((x) => !x) } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [])
   const bell = <Bell onDoc={setDoc} onProposals={() => setProposals(true)} />
   const place = path.split('/').slice(0, 5).join('/')
@@ -109,8 +110,9 @@ function Shell({ boot }: { boot: Boot }) {
     {drawer && <div className="scrim" onClick={() => setDrawer(false)} />}
     <Sidebar boot={boot} nav={ws.nav} slim={small} onSlim={() => { setSlim(!slim); try { localStorage.slim = slim ? '0' : '1' } catch { /* private mode */ } }} onProfile={() => go(`/c/${ws.id}/people/${ws.me.id}`)} onSearch={() => setSearch(true)} bell={bell} />
     <main className="content" style={!inSettings && !who && page ? lookStyle(page.look) : undefined}>{slug === 'forms' ? tab ? <FormPage key={tab} id={tab} tab={sub ?? 'answers'} /> : <FormsPage /> : inSettings ? <Settings tab={tab} /> : who ? <PersonPage key={who} id={who} tab={sub ?? ''} /> : page ? <>
-      {page.canEdit && !ws.me.viewing && <div className="edit-page">{can('design') && <Link className="btn small" href={`/c/${ws.id}/menu-editor`}><PanelLeft size={15} />{t('Edit menu')}</Link>}<Link className="btn small" href={`/c/${ws.id}/edit/${page.id}`}><Pencil size={15} />{t('Edit canvas')}</Link></div>}
+      {page.canEdit && !ws.me.viewing && <div className="edit-page">{can('design') && <Button small title={t('Who sees this section')} onClick={() => setAudience(true)}>{page.hidden ? <EyeOff size={15} /> : page.roles.length ? <Lock size={15} /> : <Users size={15} />}<span className="clip">{page.hidden ? t('Hidden') : says(page.roles)}</span></Button>}{can('design') && <Link className="btn small" href={`/c/${ws.id}/menu-editor`}><PanelLeft size={15} />{t('Edit menu')}</Link>}<Link className="btn small" href={`/c/${ws.id}/edit/${page.id}`}><Pencil size={15} />{t('Edit canvas')}</Link></div>}
       <Canvas key={page.id} blocks={page.blocks} width={page.look.width} /></> : <Empty>{t('There are no sections for your rank yet.')}</Empty>}</main>
+    {audience && page && <PageAudience key={page.id} page={page} onClose={() => setAudience(false)} />}
     {proposals && <ProposalsDialog onClose={() => setProposals(false)} />}
     {doc && <DocDialog id={doc} onClose={() => setDoc('')} />}
     {search && <CommandPalette onClose={() => setSearch(false)} onPerson={(id) => go(`/c/${ws.id}/people/${id}`)} onDoc={setDoc} />}

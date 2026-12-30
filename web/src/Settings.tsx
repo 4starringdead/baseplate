@@ -4,7 +4,7 @@ import { MiniSettings } from './MiniSettings.tsx'
 import { TrackerSettings } from './Tracker.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Redirect, useLocation } from 'wouter'
-import { ArrowUpRight, Download, Eye, EyeOff, Pencil, Plus, Trash2, Upload } from 'lucide-react'
+import { ArrowUpRight, Download, EyeOff, Lock, Pencil, Plus, Trash2, Upload, Users } from 'lucide-react'
 import { DEFAULT_NAV_STYLE, DEFAULT_THEME, PERM_PRESETS, type Block, type Palette, type Collection, type CollectionField, type Perm, type Role, type SessionType, type Theme } from '../../shared/types.ts'
 import { BUILT_IN, isBuiltIn, isFixed, type BuiltIn, type ProfileField } from '../../shared/profile.ts'
 import { CUSTOM_TEMPLATE, TEMPLATES } from '../../shared/templates.ts'
@@ -15,6 +15,7 @@ import { PRESETS as PRESETS_, type Preset } from './presets.ts'
 import { Thumb } from './Canvas.tsx'
 import { ask, Button, ColorField, Dialog, Field, Fold, FontField, Fonts, IconButton, IconPicker, ImageField, Long, MaybeColor, Reorder, RolePicker, Segments, Select, Slider, Text, Toggle, toast, zones } from './ui.tsx'
 import { Load, Who } from './blocks/kit.tsx'
+import { AudienceFields, useAudience } from './Audience.tsx'
 import { Departments, Permissions, PRESETS } from './Permissions.tsx'
 import { newSection, uid } from './sections.ts'
 
@@ -110,14 +111,13 @@ function Sections() {
   const change = (id: string, x: object) => d.set(d.v.map((p) => (p.id === id ? { ...p, ...x } : p)))
   const save = async (list = d.v) => { await send('/pages', 'PUT', { pages: list }); await reload() }
   const add = async (tpl: ReturnType<typeof CUSTOM_TEMPLATE>) => { if (d.dirty) await save(); const { id } = await send('/pages', 'POST', newSection(tpl)); await reload(); go(`/c/${ws.id}/edit/${id}`) }
-  const target = d.v.find((p) => p.id === who)
+  const target = d.v.find((p) => p.id === who), says = useAudience()
   return <>
     <p className="muted">{t('Drag to reorder. The first section is where people land.')}</p>
     <Reorder items={d.v} onChange={d.set}>{(p) => <>
       <IconPicker value={p.icon} onChange={(icon) => change(p.id, { icon })} />
       <input value={p.name} maxLength={40} aria-label={t('Section name')} onChange={(e) => change(p.id, { name: e.target.value })} />
-      <Button small kind="quiet" onClick={() => setWho(p.id)}>{p.roles.length || p.editors.length ? t('Limited') : t('Everyone')}</Button>
-      <IconButton label={p.hidden ? t('Show in the menu') : t('Hide from the menu')} onClick={() => change(p.id, { hidden: !p.hidden })}>{p.hidden ? <EyeOff size={17} /> : <Eye size={17} />}</IconButton>
+      <Button small className="who-sees" title={t('Who sees this section')} onClick={() => setWho(p.id)}>{p.hidden ? <EyeOff size={15} /> : p.roles.length ? <Lock size={15} /> : <Users size={15} />}<span className="clip">{p.hidden ? t('Hidden') : says(p.roles)}</span></Button>
       <Link className="icon-btn" href={`/c/${ws.id}/edit/${p.id}`} aria-label={t('Edit the canvas')} title={t('Edit the canvas')}><Pencil size={17} /></Link>
       <IconButton label={t('Delete section')} disabled={d.v.length < 2} onClick={async () => { if (await ask(t('The canvas is deleted. Posts, sessions and lists are kept and can be shown in another section.'), t('Delete section'))) await save(d.v.filter((x) => x.id !== p.id)) }}><Trash2 size={17} /></IconButton></>}</Reorder>
     <Button onClick={() => setAdding(true)}><Plus size={17} />{t('Add section')}</Button>
@@ -125,7 +125,7 @@ function Sections() {
     {adding && <Dialog wide title={t('Add section')} onClose={() => setAdding(false)}>
       <div className="row"><input aria-label={t('Name of your section')} placeholder={t('Name of your section')} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /><Button kind="main" disabled={!name.trim()} onClick={() => add(CUSTOM_TEMPLATE(name.trim()))}>{t('Create my own')}</Button></div>
       <ul className="docs">{TEMPLATES.map((x) => <li key={x.id}><button type="button" onClick={() => add(x).catch((e) => toast(e.message, true))}><b>{t(x.name)}</b><small>{t(x.description)}</small></button></li>)}</ul></Dialog>}
-    {target && <Dialog title={target.name} onClose={() => setWho(null)}><RolePicker label={t('Who sees this section')} roles={ws.roles} value={target.roles} onChange={(roles) => change(target.id, { roles })} /><RolePicker label={t('Who else can edit its canvas')} none={t('Nobody else')} hint={t('Besides whoever can edit every section.')} roles={ws.roles} value={target.editors} onChange={(editors) => change(target.id, { editors })} /><p className="muted">{t('This hides the section. What each rank can read or do is decided in Permissions.')}</p></Dialog>}
+    {target && <Dialog title={t('Who sees {name}', { name: target.name })} onClose={() => setWho(null)}><AudienceFields v={target} set={(x) => change(target.id, x)} /><div className="row end"><Button kind="main" onClick={() => setWho(null)}>{t('Done')}</Button></div></Dialog>}
   </>
 }
 
