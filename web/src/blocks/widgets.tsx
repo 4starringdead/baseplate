@@ -2,7 +2,7 @@
 import { useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'wouter'
 import { ArrowBigUp, ArrowRight, ArrowUpRight, Cake, Check, Moon, PenLine, Sun } from 'lucide-react'
-import type { Person } from '../../../shared/types.ts'
+import type { CollectionField, Person } from '../../../shared/types.ts'
 import { refreshAll, refreshTopic, SampleCtx, useData, useWs } from '../api.ts'
 import { ago, clock, duration, getLang, isoDate, monthDay, number, shortDate, since, t } from '../i18n.ts'
 import { Icon } from '../icons.tsx'
@@ -10,7 +10,8 @@ import { PEOPLE, samples } from '../sample.ts'
 import { Avatar, Button, Empty, toast } from '../ui.tsx'
 import { Goes, useFill } from './design.tsx'
 import { Load, Panel, Who, WhoLink, type BlockProps } from './kit.tsx'
-import { DocDialog } from './library.tsx'
+import { AnyWho, outsideText } from '../Outside.tsx'
+import { DocDialog, sampleWho, type Rec } from './library.tsx'
 import { Md } from './team.tsx'
 import type { FormRow } from './forms.tsx'
 
@@ -189,16 +190,15 @@ export function AnswersBlock({ block }: BlockProps) {
 }
 
 // ---------- Custom lists ----------
-type Rec = { id: string; data: Record<string, any>; person: Person; votes: number; voted: boolean }
-const sampleRecs = (fields: { id: string; name: string; type: string; options?: string[] }[]): Rec[] => PEOPLE.map((person, i) => ({ id: String(i), person, votes: 9 - i * 2, voted: !i, data: Object.fromEntries(fields.map((f) => [f.id, f.type === 'select' ? f.options?.[i % 3 % (f.options.length || 1)] : f.type === 'member' ? person.id : `${f.name} ${i + 1}`])) }))
+const sampleRecs = (fields: CollectionField[]): Rec[] => PEOPLE.map((person, i) => ({ id: String(i), person, at: 0, proposal: null, who: sampleWho(fields, i), votes: 9 - i * 2, voted: !i, data: Object.fromEntries(fields.map((f) => [f.id, f.type === 'select' ? f.options?.[i % 3 % (f.options.length || 1)] : f.type === 'member' ? person.id : `${f.name} ${i + 1}`])) }))
 export function ListChartBlock({ block }: BlockProps) {
   const { ws } = useWs(), c = ws.collections.find((x) => x.id === block.props.collectionId), f = c?.fields.find((x) => x.type === 'select'), data = useData<Rec[]>(c && f ? `/collections/${c.id}/records` : null, c && sampleRecs(c.fields))
   if (!c) return <Panel block={block} title={t('List')}><Empty>{t('Choose which list to show here.')}</Empty></Panel>
   return <Panel block={block} title={t('{list}: {field}', { list: c.name, field: f?.name ?? '' })}>{!f ? <Empty>{t('This list needs a field with options to count them.')}</Empty> : <Load from={data}>{(d) => { const n = (o: string) => d.filter((r) => (r.data[f.id] ?? '') === o).length, rows = [...(f.options ?? []), ''].filter((o) => o || n('')), top = Math.max(1, ...rows.map(n)); return <><p className="big-count"><b>{number(d.length)}</b> {d.length === 1 ? t('entry') : t('entries')}</p><Bars rows={rows.map((o) => ({ id: o, name: o || t('No status'), share: n(o) / top, value: number(n(o)) }))} /></> }}</Load>}</Panel>
 }
 export function TopEntriesBlock({ block }: BlockProps) {
-  const { ws, send } = useWs(), c = ws.collections.find((x) => x.id === block.props.collectionId), data = useData<Rec[]>(c ? `/collections/${c.id}/records` : null, c && sampleRecs(c.fields)), people = useData<Person[]>(c?.fields[0]?.type === 'member' ? '/people' : null, PEOPLE)
+  const { ws, send } = useWs(), c = ws.collections.find((x) => x.id === block.props.collectionId), data = useData<Rec[]>(c ? `/collections/${c.id}/records` : null, c && sampleRecs(c.fields))
   if (!c) return <Panel block={block} title={t('List')}><Empty>{t('Choose which list to show here.')}</Empty></Panel>
-  const first = c.fields[0], name = (r: Rec) => { const v = r.data[first.id], p = first.type === 'member' && people.data?.find((x) => x.id === v); return p ? <WhoLink p={p} size={32} /> : <b className="clip">{first.type === 'member' ? t('No longer in the team') : String(v ?? '')}</b> }
+  const first = c.fields[0], name = (r: Rec) => { const v = r.data[first.id], p = r.who[first.id]; return p ? <AnyWho p={p} size={32} sub={p.inTeam ? undefined : outsideText(p)} /> : <b className="clip">{first.type === 'member' ? t('No longer in the team') : String(v ?? '')}</b> }
   return <Panel block={block} title={t('Most voted: {list}', { list: c.name })}>{!c.voting ? <Empty>{t('Turn on voting for this list in Settings, Lists.')}</Empty> : <Load from={data}>{(d) => d.length ? <ol className="podium">{[...d].sort((a, b) => b.votes - a.votes).slice(0, block.props.limit ?? 5).map((r) => <li key={r.id}>{name(r)}<button type="button" className="vote" aria-pressed={r.voted} onClick={() => send(`/collections/${c.id}/records/${r.id}/vote`, 'POST').then(refreshAll, (e) => toast(e.message, true))}><ArrowBigUp size={17} aria-hidden />{r.votes}<span className="sr">{t('votes')}</span></button></li>)}</ol> : <Empty>{t('Nothing here yet.')}</Empty>}</Load>}</Panel>
 }

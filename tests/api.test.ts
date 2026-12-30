@@ -115,6 +115,45 @@ test('a rank Roblox cannot list does not stop the others or lock anyone out', as
   broken = 0
 })
 
+test('people outside the team can be recommended and given a rank', async () => {
+  const look = (b: Browser, username: string) => b.req('POST', w + '/outsiders', { username })
+  assert.equal((await look(guest, 'guest')).status, 403, 'only for the team')
+  const found = (await look(boss, 'guest')).data
+  assert.deepEqual([found.id, found.inTeam, found.inGroup, found.role, found.canPropose], [40, false, true, 'Member', true])
+  assert.equal((await look(boss, 'nobody')).status, 404)
+  assert.equal((await look(mia, 'leo')).data.inTeam, true)
+
+  const { id } = (await boss.req('POST', w + '/collections', { name: 'Ideas', voting: true, fields: [{ id: 'who', name: 'Who', type: 'member', required: true }] })).data, list = `${w}/collections/${id}/records`
+  assert.equal((await mia.req('POST', list, { data: { who: 999 } })).status, 400, 'nobody unknown')
+  assert.equal((await mia.req('POST', list, { data: { who: 40 } })).status, 200)
+  assert.equal((await mia.req('GET', list)).data[0].who.who.username, 'guest')
+
+  assert.equal((await leo.req('POST', w + '/staff/40/proposals', { roleId: '2', reason: 'x' })).status, 403, 'it still needs permission')
+  assert.equal((await mia.req('POST', w + '/staff/40/proposals', { roleId: '2', reason: 'Always helping' })).status, 200)
+  const one = (await boss.req('GET', w + '/proposals')).data[0]
+  assert.deepEqual([one.person.inTeam, one.from, one.to, one.canDecide], [false, 'Member', 'Crew', true])
+  assert.equal((await mia.req('GET', list)).data[0].proposal.status, 'pending')
+  assert.equal((await boss.req('GET', w + '/notifications')).data[0].link, 'proposals:')
+  await boss.req('PUT', w + '/integrations', { robloxKey: 'rbx-key' })
+  assert.equal((await boss.req('POST', w + '/proposals/' + one.id, { status: 'approved' })).status, 200)
+  assert.equal((await boss.req('GET', w + '/people')).data.some((p: { id: number }) => p.id === 40), true, 'their new rank puts them on the team')
+  // A proposal for a rank they no longer have can't be approved.
+  run('DELETE FROM members WHERE user_id=40'); run('DELETE FROM proposals'); USERS[40].role = 1
+  await look(boss, 'guest'); await mia.req('POST', w + '/staff/40/proposals', { roleId: '2', reason: 'Again' })
+  USERS[40].role = 2
+  assert.equal((await boss.req('POST', w + '/proposals/' + (await boss.req('GET', w + '/proposals')).data[0].id, { status: 'approved' })).status, 409)
+  USERS[40].role = 1; run('DELETE FROM proposals'); run('DELETE FROM outsiders'); run('DELETE FROM notifications'); run('DELETE FROM staff_log'); run('DELETE FROM collections WHERE id=?', id)
+  await boss.req('PUT', w + '/integrations', { robloxKey: '' })
+})
+
+test('the rank everyone has is never given or taken away', async () => {
+  const { BASE_ROLE, changeRole } = await import('../server/roblox.ts')
+  calls.length = 0; await changeRole('777', 40, BASE_ROLE, '2', 'k')
+  assert.deepEqual(calls.filter((x) => /Role$/.test(x.url)).map((x) => x.url.split(':').pop()), ['assignRole'])
+  calls.length = 0; await changeRole('777', 40, '2', BASE_ROLE, 'k')
+  assert.deepEqual(calls.filter((x) => /Role$/.test(x.url)).map((x) => x.url.split(':').pop()), ['unassignRole'])
+})
+
 test('only ranks with access get in', async () => {
   assert.equal((await new Browser().req('GET', w)).status, 401)
   assert.equal((await guest.req('GET', w)).status, 403)

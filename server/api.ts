@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { randomBytes } from 'node:crypto'
 import { rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { DEFAULT_THEME, LIST_BLOCKS, PERM_KEYS, type Block, type Collection, type Page, type Limits, type Perm, type Quota, type Team, type SessionType } from '../shared/types.ts'
+import { DEFAULT_THEME, LIST_BLOCKS, PERM_KEYS, type Block, type Collection, type CollectionField, type Page, type Limits, type Perm, type Quota, type Team, type SessionType } from '../shared/types.ts'
 import { fits, readBook, readRoles, readRules, readTeams, resolve } from './access.ts'
 import { designRoutes, kind as fileKind } from './design.ts'
 import { publicForms, staffForms } from './forms.ts'
@@ -14,6 +14,7 @@ import { blocks, color, date, fail, fields, icon, ids, int, list, nav, oneOf, pa
 import { bossOf, peopleRoutes } from './people.ts'
 import { canPropose, canSanction, disciplineRoutes } from './discipline.ts'
 import { miniExtra, miniRoutes, miniText } from './mini.ts'
+import { anyone, card, keepOutsider, outsideRoutes } from './outside.ts'
 import { trackerIngest, trackerRoutes } from './tracker.ts'
 import { connected, restoreRoutes, rules, storageFails, storageOf, storageRoutes } from './storage.ts'
 import { widgetRoutes } from './widgets.ts'
@@ -636,7 +637,10 @@ async function setRank(c: Ctx, p: ReturnType<typeof staff>[number], to: ReturnTy
     if (!key) fail('Add a Roblox API key in Settings, Integrations to change ranks from here.')
     await roblox.changeRole(w.groupId, p.id, p.roleId, to.id, key!)
   }
-  run('UPDATE members SET roles=? WHERE wid=? AND user_id=?', JSON.stringify([...p.roleIds.filter((r) => r !== p.roleId && r !== to.id), to.id]), w.id, p.id)
+  const held = JSON.stringify([...p.roleIds.filter((r) => (r !== p.roleId || r === roblox.BASE_ROLE) && r !== to.id), to.id])
+  // They may come from outside the team, or leave it with this change.
+  run('INSERT INTO members VALUES(?,?,?) ON CONFLICT DO UPDATE SET roles=excluded.roles', w.id, p.id, held)
+  keepOutsider(w.id, p.id, JSON.parse(held))
   run('INSERT INTO staff_log(id,wid,user_id,author_id,kind,body,at) VALUES(?,?,?,?,?,?,?)', newId(), w.id, p.id, me.id, 'rank', `${p.role} → ${to.name}`, Date.now())
   tell(w.id, [p.id], 'rank', { rank: to.name }, '', me.id)
 }
@@ -653,6 +657,7 @@ ws.post('/staff/:id/rank', async (c) => {
   return c.json({ ok: true })
 })
 disciplineRoutes(ws, { canRank, setRank })
+outsideRoutes(ws, { canPropose, limit })
 
 // ---------- Docs and policies ----------
 const readDoc = (r: any) => ({ id: r.id, kind: r.kind, title: r.title, roles: JSON.parse(r.roles) as string[], version: r.version, at: r.at, author: person(r) })
@@ -711,14 +716,24 @@ ws.put('/collections/:id', async (c) => {
 })
 ws.delete('/collections/:id', (c) => { need(c, 'lists'); run('DELETE FROM collections WHERE id=? AND wid=?', c.req.param('id'), c.get('w').id); audit(c, 'Deleted a list'); return c.json({ ok: true }) })
 ws.get('/collections/:id/records', (c) => {
-  const x = collection(c, c.req.param('id'))
+  const x = collection(c, c.req.param('id')), w = c.get('w'), team = new Set(staff(w.id).map((p) => p.id)), known = new Map<number, ReturnType<typeof card> | null>()
+  const who = (id: number) => { if (!known.has(id)) { const p = anyone(w.id, id); known.set(id, p ? card(c, p, team.has(id), !!p.roleId && canPropose(c, p)) : null) } return known.get(id)! }
+  const deals = can(c, 'staff.rank') || can(c, 'staff.propose'), people = (x.fields as CollectionField[]).filter((f) => f.type === 'member')
+  const asked = (id: number, since: number) => (deals && id !== c.get('me').id && get('SELECT to_name, status FROM proposals WHERE wid=? AND user_id=? AND at>=? ORDER BY at DESC LIMIT 1', w.id, id, since)) || null
   return c.json(all('SELECT r.*, u.username, u.display_name, u.avatar, (SELECT COUNT(*) FROM votes WHERE record_id=r.id) n, EXISTS(SELECT 1 FROM votes WHERE record_id=r.id AND user_id=?) mine FROM records r JOIN users u ON u.id=r.user_id WHERE collection_id=? ORDER BY n DESC, at DESC LIMIT 500', c.get('me').id, x.id)
-    .map((r) => ({ id: r.id, data: JSON.parse(r.data), person: person(r), at: r.at, votes: r.n, voted: !!r.mine })))
+    .map((r) => { const data = JSON.parse(r.data), first = people.find((f) => data[f.id]); const p = first && asked(data[first.id], r.at)
+      return { id: r.id, data, who: Object.fromEntries(people.filter((f) => data[f.id]).map((f) => [f.id, who(data[f.id])])), proposal: p ? { to: p.to_name, status: p.status } : null, person: person(r), at: r.at, votes: r.n, voted: !!r.mine } }))
 })
+/** Someone new in an entry has to be on the team or looked up first. Whoever was already there can stay. */
+const entry = (c: Ctx, defs: Parameters<typeof record>[0], data: unknown, before: Record<string, unknown> = {}) => {
+  const out = record(defs, data)
+  for (const f of defs) if (f.type === 'member' && out[f.id] && out[f.id] !== before[f.id] && !anyone(c.get('w').id, out[f.id] as number)) fail('Look up that person first.')
+  return JSON.stringify(out)
+}
 ws.post('/collections/:id/records', async (c) => {
   const x = collection(c, c.req.param('id'))
   if (!allowed(c, x.addRoles)) need(c, 'records.manage')
-  run('INSERT INTO records VALUES(?,?,?,?,?)', newId(), x.id, JSON.stringify(record(x.fields, (await c.req.json()).data)), c.get('me').id, Date.now())
+  run('INSERT INTO records VALUES(?,?,?,?,?)', newId(), x.id, entry(c, x.fields, (await c.req.json()).data), c.get('me').id, Date.now())
   return c.json({ ok: true })
 })
 const ownRecord = (c: Ctx) => {
@@ -726,7 +741,7 @@ const ownRecord = (c: Ctx) => {
   if (r.user_id !== c.get('me').id && !chosen(c, x.manageRoles)) need(c, 'records.manage')
   return x
 }
-ws.put('/collections/:id/records/:rid', async (c) => { const x = ownRecord(c); run('UPDATE records SET data=? WHERE id=?', JSON.stringify(record(x.fields, (await c.req.json()).data)), c.req.param('rid')); return c.json({ ok: true }) })
+ws.put('/collections/:id/records/:rid', async (c) => { const x = ownRecord(c), rid = c.req.param('rid'), was = JSON.parse(get('SELECT data FROM records WHERE id=?', rid)!.data); run('UPDATE records SET data=? WHERE id=?', entry(c, x.fields, (await c.req.json()).data, was), rid); return c.json({ ok: true }) })
 ws.delete('/collections/:id/records/:rid', (c) => { ownRecord(c); run('DELETE FROM records WHERE id=?', c.req.param('rid')); return c.json({ ok: true }) })
 ws.post('/collections/:id/records/:rid/vote', (c) => {
   const x = collection(c, c.req.param('id')), rid = c.req.param('rid')

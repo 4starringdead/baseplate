@@ -1619,5 +1619,18 @@
   "Signing in with your profile is not available here.": "Aquí no se puede entrar con el perfil.",
   "Roblox shows no description in your profile. Save it, and check in your Roblox privacy settings that everyone can see it.": "Roblox no muestra ninguna descripción en tu perfil. Guárdala y comprueba en la privacidad de Roblox que todo el mundo pueda verla.",
   "Lets your team sign in with a phrase in their Roblox profile. With the group:read scope it also reads your staff if the group hides its members, and with group:write it changes ranks. Create it in the Roblox Creator Dashboard.": "Permite que tu equipo entre con una frase en su perfil de Roblox. Con el permiso group:read también lee tu staff si el grupo oculta sus miembros, y con group:write cambia rangos. Créala en el Creator Dashboard de Roblox.",
-  "Roblox hides the member list of your group. Make it public in the settings of the group, or add an API key with group:read in Settings, Integrations.": "Roblox oculta la lista de miembros de tu grupo. Hazla pública en los ajustes del grupo, o añade una clave de API con group:read en Ajustes, Integraciones."
+  "Roblox hides the member list of your group. Make it public in the settings of the group, or add an API key with group:read in Settings, Integrations.": "Roblox oculta la lista de miembros de tu grupo. Hazla pública en los ajustes del grupo, o añade una clave de API con group:read en Ajustes, Integraciones.",
+  "{role}, not on the team": "{role}, fuera del equipo",
+  "Not in the group": "No está en el grupo",
+  "Choose someone else": "Elegir a otra persona",
+  "Looking…": "Buscando…",
+  "Look up": "Buscar",
+  "It can be anyone on Roblox, on the team or not.": "Puede ser cualquiera de Roblox, esté o no en el equipo.",
+  "Propose": "Proponer",
+  "Proposed for {rank}": "Propuesto para {rank}",
+  "Promoted to {rank}": "Ahora es {rank}",
+  "Who is it for?": "¿Para quién es?",
+  "{name} is not in the group. They have to join it before they can get a rank.": "{name} no está en el grupo. Tiene que entrar antes de poder recibir un rango.",
+  "That person is not in the group. They have to join it before they can get a rank.": "Esa persona no está en el grupo. Tiene que entrar antes de poder recibir un rango.",
+  "Look up that person first.": "Busca primero a esa persona."
 }

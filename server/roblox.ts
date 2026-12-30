@@ -105,6 +105,9 @@ export async function joinedAt(groupId: string, userId: number, apiKey: string):
   return r.groupMemberships?.[0]?.createTime ?? ''
 }
 
+/** The rank everyone in a group has. It has the same number in all of them and can't be given or taken away. */
+export const BASE_ROLE = '12884901889'
+
 /** Gives a member a new rank: adds the new role first, then removes the old one, so nobody is left without a rank. */
 export async function changeRole(groupId: string, userId: number, from: string, to: string, apiKey: string) {
   const base = 'https://apis.roblox.com/cloud/v2'
@@ -113,8 +116,8 @@ export async function changeRole(groupId: string, userId: number, from: string, 
   const found = await call(`${base}/groups/${groupId}/memberships?${q}`, { headers })
   const path = found.groupMemberships?.[0]?.path
   if (!path) throw new RobloxError('That person is no longer in the group.', 404)
-  await call(`${base}/${path}:assignRole`, post({ role: `groups/${groupId}/roles/${to}` }, headers))
-  try { await call(`${base}/${path}:unassignRole`, post({ role: `groups/${groupId}/roles/${from}` }, headers)) }
+  if (to !== BASE_ROLE) await call(`${base}/${path}:assignRole`, post({ role: `groups/${groupId}/roles/${to}` }, headers))
+  if (from !== BASE_ROLE) try { await call(`${base}/${path}:unassignRole`, post({ role: `groups/${groupId}/roles/${from}` }, headers)) }
   catch { throw new RobloxError('The new rank was added, but Roblox did not remove the old one. Remove it from the group page.') }
 }
 

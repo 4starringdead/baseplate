@@ -7,6 +7,7 @@ import { fits, namedPeople, readBook, readRoles, resolve, type Access } from './
 import { all, DEMO, get, run, tx, unseal } from './db.ts'
 import { currentUser, savePerson } from './auth.ts'
 import { fail } from './input.ts'
+import { refreshAll } from './outside.ts'
 import * as roblox from './roblox.ts'
 
 export type Me = Person & Omit<Access, 'sources' | 'teams'> & { roles: string[]; viewing?: string }
@@ -138,6 +139,7 @@ export async function sync(wid: string): Promise<number> {
       }
       if (!unread.size) run('UPDATE workspaces SET synced_at=? WHERE id=?', Date.now(), wid)
     })
+    if (!DEMO) await refreshAll(wid, groupId)
     return unread.size
   } finally { running.delete(wid) }
 }

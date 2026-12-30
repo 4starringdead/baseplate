@@ -9,6 +9,7 @@ import { loadLang, setLang, setWords, t } from './i18n.ts'
 import { Icon } from './icons.tsx'
 import { Bell } from './Bell.tsx'
 import { DocDialog } from './blocks/library.tsx'
+import { ProposalsDialog } from './Discipline.tsx'
 import { CommandPalette } from './Palette.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { SignIn } from './SignIn.tsx'
@@ -95,9 +96,9 @@ function MenuPage({ boot }: { boot: Boot }) {
 
 function Shell({ boot }: { boot: Boot }) {
   const { ws, can } = useWs(), [path, go] = useLocation(), [slim, setSlim] = useState(() => { try { return localStorage.slim === '1' } catch { return false } })
-  const [drawer, setDrawer] = useState(false), [doc, setDoc] = useState(''), [search, setSearch] = useState(false)
+  const [drawer, setDrawer] = useState(false), [doc, setDoc] = useState(''), [search, setSearch] = useState(false), [proposals, setProposals] = useState(false)
   useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearch((x) => !x) } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [])
-  const bell = <Bell onDoc={setDoc} />
+  const bell = <Bell onDoc={setDoc} onProposals={() => setProposals(true)} />
   const place = path.split('/').slice(0, 5).join('/')
   useEffect(() => { setDrawer(false); scrollTo(0, 0) }, [place])
   const [, , , slug, tab, sub] = path.split('/'), inSettings = slug === 'settings' || slug === 'forms', style = ws.nav.style, who = slug === 'people' && /^\d+$/.test(tab ?? '') ? Number(tab) : 0
@@ -110,6 +111,7 @@ function Shell({ boot }: { boot: Boot }) {
     <main className="content" style={!inSettings && !who && page ? lookStyle(page.look) : undefined}>{slug === 'forms' ? tab ? <FormPage key={tab} id={tab} tab={sub ?? 'answers'} /> : <FormsPage /> : inSettings ? <Settings tab={tab} /> : who ? <PersonPage key={who} id={who} tab={sub ?? ''} /> : page ? <>
       {page.canEdit && !ws.me.viewing && <div className="edit-page">{can('design') && <Link className="btn small" href={`/c/${ws.id}/menu-editor`}><PanelLeft size={15} />{t('Edit menu')}</Link>}<Link className="btn small" href={`/c/${ws.id}/edit/${page.id}`}><Pencil size={15} />{t('Edit canvas')}</Link></div>}
       <Canvas key={page.id} blocks={page.blocks} width={page.look.width} /></> : <Empty>{t('There are no sections for your rank yet.')}</Empty>}</main>
+    {proposals && <ProposalsDialog onClose={() => setProposals(false)} />}
     {doc && <DocDialog id={doc} onClose={() => setDoc('')} />}
     {search && <CommandPalette onClose={() => setSearch(false)} onPerson={(id) => go(`/c/${ws.id}/people/${id}`)} onDoc={setDoc} />}
   </div>

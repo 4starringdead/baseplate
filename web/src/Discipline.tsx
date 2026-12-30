@@ -6,16 +6,17 @@ import type { Person } from '../../shared/types.ts'
 import { refreshAll, useData, useWs } from './api.ts'
 import { Load, Panel, WhoLink, type BlockProps } from './blocks/kit.tsx'
 import { ago, shortDate, t } from './i18n.ts'
+import { AnyWho, outsideText, PersonPick, type Found } from './Outside.tsx'
 import { Extras, Mini, MiniText, type MiniProps } from './Mini.tsx'
 import { samples } from './sample.ts'
 import { uid } from './sections.ts'
 import { ask, Button, ColorField, Dialog, Empty, IconButton, Long, Select, Text, Toggle, toast } from './ui.tsx'
 
 // ---------- Rank proposals ----------
-export type Proposal = { id: string; person: Person; from: string; to: string; up: boolean; reason: string; note: string; status: 'pending' | 'approved' | 'denied'; at: number; decidedAt: number | null; author: Person | null; reviewer: Person | null; extra?: Extra[]; canDecide: boolean; mine: boolean }
+export type Proposal = { id: string; person: Person & { inTeam?: boolean }; from: string; to: string; up: boolean; reason: string; note: string; status: 'pending' | 'approved' | 'denied'; at: number; decidedAt: number | null; author: Person | null; reviewer: Person | null; extra?: Extra[]; canDecide: boolean; mine: boolean }
 
-export function ProposalForm({ p, onClose, preview }: MiniProps & { p: Person & { roleId?: string; rank?: number }; onClose: () => void }) {
-  const { ws, send } = useWs(), [to, set] = useState(''), [reason, setReason] = useState(''), now = p.rank ?? 0, top = ws.me.isOwner ? 255 : ws.me.rank
+export function ProposalForm({ p, why = '', onClose, preview }: MiniProps & { p: Person & { roleId?: string; rank?: number }; why?: string; onClose: () => void }) {
+  const { ws, send } = useWs(), [to, set] = useState(''), [reason, setReason] = useState(why), now = p.rank ?? 0, top = ws.me.isOwner ? 255 : ws.me.rank
   const kind = (rank: number) => (rank > now ? t('Promotion') : t('Demotion'))
   return <Mini id="promotion" preview={preview} name={p.displayName} onClose={onClose} ok={!!to} texts={{ reason }} onSend={(extra) => send(`/staff/${p.id}/proposals`, 'POST', { roleId: to, reason, extra })} fields={{
     rank: (f) => <Select label={f.label} hint={f.help || undefined} value={to} onChange={set} options={[['', t('Choose one')], ...ws.roles.filter((r) => r.rank < top && r.id !== p.roleId).map((r): [string, string] => [r.id, preview ? r.name : `${r.name} (${kind(r.rank)})`])]} />,
@@ -25,16 +26,29 @@ const STATUS = () => ({ pending: t('Pending'), approved: t('Approved'), denied: 
 export function ProposalItem({ x, who }: { x: Proposal; who?: boolean }) {
   const { send, ws } = useWs(), [say, setSay] = useState<'approved' | 'denied' | null>(null), [note, setNote] = useState('')
   const decide = async () => { await send(`/proposals/${x.id}`, 'POST', { status: say, note }); refreshAll(); setSay(null); toast(say === 'approved' ? t('Rank changed') : t('Proposal denied')) }
-  return <li className="case"><div className="row between wrap">{who ? <WhoLink p={x.person} sub={`${x.from} → ${x.to}`} /> : <b className="row tight">{x.up ? <ArrowUp size={17} className="good" aria-label={t('Promotion')} /> : <ArrowDown size={17} className="bad" aria-label={t('Demotion')} />}{x.from} → {x.to}</b>}
+  return <li className="case"><div className="row between wrap">{who ? <AnyWho p={x.person} sub={`${x.from} → ${x.to}`} /> : <b className="row tight">{x.up ? <ArrowUp size={17} className="good" aria-label={t('Promotion')} /> : <ArrowDown size={17} className="bad" aria-label={t('Demotion')} />}{x.from} → {x.to}</b>}
     {x.canDecide && !ws.me.viewing ? <span className="row"><Button small onClick={() => setSay('approved')}><Check size={16} />{t('Approve')}</Button><Button small kind="quiet" onClick={() => setSay('denied')}>{t('Deny')}</Button></span> : <span className={`tag ${x.status}`}>{STATUS()[x.status]}</span>}</div>
     {x.reason && <p>{x.reason}</p>}<Extras x={x.extra} />
     <small className="muted">{x.author && t('Proposed by {name}, {when}', { name: x.author.displayName, when: ago(x.at) })}{x.reviewer && `. ${t('Decided by {name}', { name: x.reviewer.displayName })}`}{x.note && `: ${x.note}`}</small>
     {x.mine && x.status === 'pending' && <div><Button small kind="quiet" onClick={async () => { await send(`/proposals/${x.id}`, 'DELETE'); refreshAll() }}>{t('Withdraw')}</Button></div>}
     {say && <Dialog title={say === 'approved' ? t('Give {name} the rank {rank}?', { name: x.person.displayName, rank: x.to }) : t('Deny the proposal?')} onClose={() => setSay(null)}>{say === 'approved' && <p>{t('It changes in the Roblox group right away.')}</p>}<Text label={`${t('Note for {name}', { name: x.author?.displayName ?? '' })} (${t('optional')})`} value={note} maxLength={500} onChange={setNote} /><div className="row end"><Button onClick={() => setSay(null)}>{t('Cancel')}</Button><Button kind={say === 'approved' ? 'main' : 'danger'} onClick={decide}>{say === 'approved' ? t('Approve') : t('Deny')}</Button></div></Dialog>}</li>
 }
+/** Pick anyone, on the team or not, and propose a rank for them. */
+function ProposeAnyone({ onClose }: { onClose: () => void }) {
+  const [p, set] = useState<Found | null>(null)
+  if (p?.canPropose) return <ProposalForm p={p} onClose={onClose} />
+  return <Dialog title={t('Propose a rank')} onClose={onClose}><PersonPick label={t('Who is it for?')} value={p} onChange={set} />
+    {p && <p className="error" role="alert">{p.inGroup ? t('You can only propose ranks for people below you.') : t('{name} is not in the group. They have to join it before they can get a rank.', { name: p.displayName })}</p>}</Dialog>
+}
+/** Every proposal, for notifications about people who have no page here. */
+export function ProposalsDialog({ onClose }: { onClose: () => void }) {
+  const data = useData<Proposal[]>('/proposals')
+  return <Dialog wide title={t('Rank proposals')} onClose={onClose}><Load from={data}>{(d) => d.length ? <ul className="cases">{d.map((x) => <ProposalItem key={x.id} x={x} who />)}</ul> : <Empty>{t('Nobody has been proposed for a new rank.')}</Empty>}</Load></Dialog>
+}
 export function ProposalsBlock({ block }: BlockProps) {
   const data = useData<Proposal[]>('/proposals', samples.proposals()), only = block.props.view !== 'all'
-  return <Panel block={block} title={t('Rank proposals')}><Load from={data}>{(d) => { const rows = only ? d.filter((x) => x.status === 'pending') : d; return rows.length ? <ul className="cases">{rows.map((x) => <ProposalItem key={x.id} x={x} who />)}</ul> : <Empty>{t('Nobody has been proposed for a new rank.')}</Empty> }}</Load></Panel>
+  const { ws, can } = useWs(), [open, set] = useState(false)
+  return <Panel block={block} title={t('Rank proposals')} action={can('staff.propose') && !ws.me.viewing && <Button small kind="quiet" onClick={() => set(true)}><Plus size={16} />{t('Propose')}</Button>}>{open && <ProposeAnyone onClose={() => set(false)} />}<Load from={data}>{(d) => { const rows = only ? d.filter((x) => x.status === 'pending') : d; return rows.length ? <ul className="cases">{rows.map((x) => <ProposalItem key={x.id} x={x} who />)}</ul> : <Empty>{t('Nobody has been proposed for a new rank.')}</Empty> }}</Load></Panel>
 }
 
 // ---------- Sanctions ----------

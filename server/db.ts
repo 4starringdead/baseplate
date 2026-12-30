@@ -96,7 +96,9 @@ CREATE INDEX proposals_user ON proposals(wid, user_id, at);
 `, () => {
   // Whoever could write warnings can give sanctions and propose ranks.
   for (const t of ['roles', 'teams']) for (const r of db.prepare(`SELECT rowid, perms FROM ${t}`).all() as any[]) { const p = JSON.parse(r.perms) as string[]; if (p.includes('staff.write')) db.prepare(`UPDATE ${t} SET perms=? WHERE rowid=?`).run(JSON.stringify([...new Set([...p, 'staff.sanction', 'staff.propose'])]), r.rowid) }
-}]
+}, `
+CREATE TABLE outsiders(wid TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id), roles TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(wid,user_id));
+`]
 
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
 for (let i = version; i < MIGRATIONS.length; i++) tx(() => { const m = MIGRATIONS[i]; if (typeof m === 'string') db.exec(m); else m(); db.exec(`PRAGMA user_version=${i + 1}`) })
