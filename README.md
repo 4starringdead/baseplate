@@ -46,7 +46,7 @@ docker compose up -d
 docker compose logs     # shows your setup code
 ```
 
-Open the address, type the setup code and sign in with your Roblox username. The first person in becomes the owner.
+Open the address and type the setup code and your Roblox username. The first person in becomes the owner.
 
 Without Docker: `npm install && npm run build && npm start`. Export the variables of `.env.example` in your shell or service.
 
@@ -56,8 +56,9 @@ Put a proxy with HTTPS in front (Caddy, Nginx, Cloudflare Tunnel) before invitin
 
 | What | Needs |
 | --- | --- |
-| Sign in, ranks and members | Nothing. People prove who they are by pasting a phrase in their profile |
-| "Continue with Roblox" button | An OAuth app, see `.env.example` |
+| You, the owner | The setup code from the log. It also works later, if you ever get locked out |
+| Everyone else signing in | A free Roblox OAuth app, see `.env.example`. Up to 10 people until Roblox reviews it |
+| Ranks and members | Nothing |
 | Change ranks from the dashboard | An Open Cloud API key with `group:write`, in Settings > Integrations. It can only give ranks that its creator can give |
 | Minutes in game | The script from Settings > Your game, which comes with your address and group filled in. The dashboard has to be on the internet with https. People who do nothing for 5 minutes stop counting (you can change it) |
 

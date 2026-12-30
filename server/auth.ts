@@ -1,7 +1,7 @@
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
-import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Person } from '../shared/types.ts'
 import { all, DEMO, get, newId, run, sha } from './db.ts'
 import { fail, str } from './input.ts'
@@ -12,7 +12,7 @@ const secure = PUBLIC_URL.startsWith('https://')
 const cookie = { httpOnly: true, sameSite: 'Lax', path: '/', secure } as const
 const MONTH = 30 * 86400_000
 
-/** One-time code that proves whoever does the first sign-in also controls the server. */
+/** Proves that someone controls the server. New on every start unless SETUP_CODE is set. */
 export const SETUP_CODE = process.env.SETUP_CODE || randomBytes(6).toString('hex')
 export const needsOwner = () => !get('SELECT 1 FROM users WHERE instance_owner=1')
 export const sameSecret = (a: string, b: string) => timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)))
@@ -69,39 +69,19 @@ export function limit(c: Context, key: string, max: number, ms = 60_000) {
   if (++h.n > max) fail('Too many attempts. Wait a minute and try again.', 429)
 }
 
-// Plain words, because Roblox filters random-looking text in profiles.
-const WORDS = 'apple river cloud mountain garden window silver forest orange planet coffee bridge summer winter yellow castle ocean pencil rocket basket candle desert flower guitar island jacket kitchen ladder market number paper rabbit school table valley water zebra bottle carpet dinner engine finger hammer ticket travel button cherry copper cotton'.split(' ')
-type Pending = { person: Person; phrase: string; expires: number }
-const pending = new Map<string, Pending>()
 const flows = new Map<string, { verifier: string; next: string; expires: number }>()
 
 export const auth = new Hono()
 
-// Way 1: paste a phrase in your Roblox profile. Needs no configuration at all.
-auth.post('/phrase', async (c) => {
-  limit(c, 'phrase', 10)
+// Way 1: the code from the server log. Reading that log means controlling the server, so it opens the owner's account and
+// nobody else's. It is how the first person gets in, and the way back if signing in with Roblox stops working.
+auth.post('/code', async (c) => {
+  limit(c, 'code', 8)
   const { username, setupCode } = await c.req.json()
-  if (needsOwner() && !sameSecret(String(setupCode ?? ''), SETUP_CODE)) fail('The setup code is wrong. You can find it in the server log.', 403)
+  if (!sameSecret(String(setupCode ?? '').trim(), SETUP_CODE)) fail('The setup code is wrong. You can find it in the server log.', 403)
   const p = await roblox.userByName(str(username, 'Username', 40).replace(/^@/, ''))
-  for (const [k, v] of pending) if (v.expires < Date.now()) pending.delete(k)
-  if (pending.size > 2000) fail('Too many people are signing in. Try again in a few minutes.', 429)
-  const id = randomBytes(24).toString('base64url')
-  const phrase = Array.from({ length: 7 }, () => WORDS[randomInt(WORDS.length)]).join(' ')
-  pending.set(id, { person: { id: p.id, username: p.username, displayName: p.displayName, avatar: '' }, phrase, expires: Date.now() + 10 * 60_000 })
-  setCookie(c, 'bp_phrase', id, { ...cookie, maxAge: 600 })
-  return c.json({ phrase, person: { username: p.username, displayName: p.displayName, id: p.id } })
-})
-auth.post('/phrase/check', async (c) => {
-  limit(c, 'check', 20)
-  const { setupCode } = await c.req.json()
-  const id = getCookie(c, 'bp_phrase') ?? ''
-  const p = pending.get(id)
-  if (!p || p.expires < Date.now()) return fail('The phrase expired. Start again to get a new one.')
-  const { description } = await roblox.userById(p.person.id)
-  if (!description.toLowerCase().replace(/\s+/g, ' ').includes(p.phrase)) fail("The phrase isn't in your profile yet. Save it in About and try again.")
-  await finish(c, p.person, setupCode)
-  pending.delete(id)
-  deleteCookie(c, 'bp_phrase', { path: '/' })
+  if (!needsOwner() && !get('SELECT 1 FROM users WHERE id=? AND instance_owner=1', p.id)) fail('The code is only for the owner of this server. Everyone else signs in with Roblox.', 403)
+  await finish(c, p, String(setupCode).trim())
   return c.json({ ok: true })
 })
 
@@ -121,8 +101,8 @@ auth.get('/roblox', (c) => {
 auth.post('/setup-code', async (c) => {
   limit(c, 'setup', 10)
   const { setupCode } = await c.req.json()
-  if (!sameSecret(String(setupCode ?? ''), SETUP_CODE)) fail('The setup code is wrong. You can find it in the server log.', 403)
-  setCookie(c, 'bp_setup', String(setupCode), { ...cookie, maxAge: 600 })
+  if (!sameSecret(String(setupCode ?? '').trim(), SETUP_CODE)) fail('The setup code is wrong. You can find it in the server log.', 403)
+  setCookie(c, 'bp_setup', String(setupCode).trim(), { ...cookie, maxAge: 600 })
   return c.json({ ok: true })
 })
 auth.get('/callback', async (c) => {

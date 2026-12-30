@@ -41,8 +41,9 @@ Antes de invitar a nadie, pon delante un proxy con HTTPS (Caddy, Nginx, Cloudfla
 
 | Qué | Qué necesita |
 | --- | --- |
-| Entrar, rangos y miembros | Nada. Cada persona demuestra quién es pegando una frase en su perfil |
-| Botón "Continuar con Roblox" | Una app de OAuth, mira `.env.example` |
+| Tú, el propietario | El código de instalación del registro. También sirve más adelante si te quedas fuera |
+| Que entren los demás | Una app de OAuth de Roblox, gratis: mira `.env.example`. Hasta 10 personas mientras Roblox no la revise |
+| Rangos y miembros | Nada |
 | Cambiar rangos desde el dashboard | Una clave de Open Cloud con `group:write`, en Ajustes > Integraciones. Solo puede dar los rangos que pueda dar quien la creó |
 | Minutos en el juego | El script de Ajustes > Tu juego, que ya trae tu dirección y tu grupo. El dashboard tiene que estar en internet con https. Quien no hace nada en 5 minutos deja de contar (se puede cambiar) |
 

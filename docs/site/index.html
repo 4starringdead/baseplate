@@ -66,7 +66,7 @@ npm run demo</code></pre></div>
 docker compose logs</code></pre></div>
 <p>The log shows your setup code.</p>
 </div></li>
-<li><div><h3>Sign in</h3><p>Open your address, type the code and sign in with your Roblox username. The first person in owns the install.</p>
+<li><div><h3>Sign in</h3><p>Open your address and type the code and your Roblox username. The first person in owns the install. Keep the log at hand: if you ever get locked out, its code lets you back in.</p>
 </div></li>
 </ol>
 </div>
@@ -77,7 +77,7 @@ docker compose logs</code></pre></div>
 <div class="code"><button type="button" class="copy">Copy</button><pre><code>npm install &amp;&amp; npm run build &amp;&amp; npm start</code></pre></div>
 </div>
 <div class="panel"><h3 class="t">Every setting</h3>
-<div class="fit"><table class="stack"><thead><tr><th>Variable</th><th>What it does</th></tr></thead><tbody><tr><td><code>PUBLIC_URL</code></td><td>The address people type in the browser</td></tr><tr><td><code>TRUST_PROXY</code></td><td>1 if there is a proxy in front</td></tr><tr><td><code>PORT</code></td><td>The port. 3000 by default</td></tr><tr><td><code>DATA_DIR</code></td><td>The data folder. data by default</td></tr><tr><td><code>SETUP_CODE</code></td><td>Your own setup code, instead of the one in the log</td></tr><tr><td><code>DATABASE_HOSTS</code></td><td>any to allow other Postgres or MongoDB servers besides Supabase and Atlas</td></tr><tr><td><code>ROBLOX_CLIENT_ID</code> <code>ROBLOX_CLIENT_SECRET</code></td><td>They turn on the “Continue with Roblox” button</td></tr><tr><td><code>ROBLOX_API_KEY</code></td><td>Key to change ranks in companies that don’t have their own</td></tr></tbody></table></div>
+<div class="fit"><table class="stack"><thead><tr><th>Variable</th><th>What it does</th></tr></thead><tbody><tr><td><code>PUBLIC_URL</code></td><td>The address people type in the browser</td></tr><tr><td><code>TRUST_PROXY</code></td><td>1 if there is a proxy in front</td></tr><tr><td><code>PORT</code></td><td>The port. 3000 by default</td></tr><tr><td><code>DATA_DIR</code></td><td>The data folder. data by default</td></tr><tr><td><code>SETUP_CODE</code></td><td>Your own setup code, instead of the one in the log</td></tr><tr><td><code>DATABASE_HOSTS</code></td><td>any to allow other Postgres or MongoDB servers besides Supabase and Atlas</td></tr><tr><td><code>ROBLOX_CLIENT_ID</code> <code>ROBLOX_CLIENT_SECRET</code></td><td>They let your staff sign in with Roblox</td></tr><tr><td><code>ROBLOX_API_KEY</code></td><td>Key to change ranks in companies that don’t have their own</td></tr></tbody></table></div>
 </div>
 <div class="turn"><a class="btn soft" href="#start"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg>Try it in a minute</a><a class="btn soft" href="#company">Create your company<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a></div></section>
 <section id="company"><h2>Create your company</h2>
@@ -99,8 +99,18 @@ docker compose logs</code></pre></div>
 </div>
 <div class="turn"><a class="btn soft" href="#company"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg>Create your company</a><a class="btn soft" href="#roblox">Connect Roblox<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a></div></section>
 <section id="roblox"><h2>Connect Roblox</h2>
-<div class="panel"><div class="fit"><table class="stack"><thead><tr><th>What</th><th>What it needs</th></tr></thead><tbody><tr><td>Sign in, ranks and members</td><td>Nothing. Each person pastes a phrase in their Roblox profile to prove it is theirs</td></tr><tr><td>“Continue with Roblox” button</td><td>An OAuth app with the openid and profile scopes</td></tr><tr><td>Change ranks</td><td>An Open Cloud key with <code>group:write</code>, in Settings &gt; Integrations</td></tr><tr><td>Date they joined the group</td><td>The same key with <code>group:read</code>. Without it, it is written by hand</td></tr><tr><td>Minutes in game</td><td>The script below</td></tr></tbody></table></div>
+<div class="panel"><div class="fit"><table class="stack"><thead><tr><th>What</th><th>What it needs</th></tr></thead><tbody><tr><td>Ranks and members</td><td>Nothing</td></tr><tr><td>Your staff signing in</td><td>A free OAuth app, explained below</td></tr><tr><td>Change ranks</td><td>An Open Cloud key with <code>group:write</code>, in Settings &gt; Integrations</td></tr><tr><td>Date they joined the group</td><td>The same key with <code>group:read</code>. Without it, it is written by hand</td></tr><tr><td>Minutes in game</td><td>The script below</td></tr></tbody></table></div>
 <p>Ranks are read from Roblox when someone signs in and every 30 minutes. The key can only give the ranks its creator can give.</p>
+</div>
+<div class="panel"><h3 class="t">Let your staff sign in</h3>
+<ol class="steps"><li><div><h3>Create the app</h3><p>In the Creator Dashboard, open <b>OAuth 2.0 Apps</b> and press <b>Create App</b>.</p>
+</div></li>
+<li><div><h3>Say where it comes back</h3><p>Add the redirect URL: your address followed by <code>/api/auth/callback</code>. Tick the scopes <code>openid</code> and <code>profile</code>.</p>
+</div></li>
+<li><div><h3>Give it to Baseplate</h3><p>Put the client ID in <code>ROBLOX_CLIENT_ID</code> and the secret in <code>ROBLOX_CLIENT_SECRET</code>, and restart.</p>
+</div></li>
+</ol>
+<p class="note">A new app allows 10 people. To let in more, submit it for review in the same place.</p>
 </div>
 <div class="panel"><h3 class="t">Count the minutes in your game</h3>
 <ol class="steps"><li><div><h3>Create a key</h3><p>In <b>Settings &gt; Your game</b>. Copy it right then, because it is not shown again.</p>

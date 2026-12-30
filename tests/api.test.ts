@@ -8,10 +8,12 @@ process.env.NODE_ENV = 'test'
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'baseplate-'))
 process.env.SETUP_CODE = 'let-me-in'
 process.env.PUBLIC_URL = 'http://dash.test'
+process.env.ROBLOX_CLIENT_ID = 'app'
+process.env.ROBLOX_CLIENT_SECRET = 'shh'
 
 // A tiny fake Roblox: group 777 with four ranks.
 const ROLES = [{ id: 1, name: 'Member', rank: 1 }, { id: 2, name: 'Crew', rank: 50 }, { id: 3, name: 'Manager', rank: 200 }, { id: 4, name: 'Owner', rank: 255 }]
-const USERS: Record<number, { name: string; role: number; about: string }> = { 10: { name: 'boss', role: 4, about: '' }, 20: { name: 'mia', role: 3, about: '' }, 30: { name: 'leo', role: 2, about: '' }, 40: { name: 'guest', role: 1, about: '' } }
+const USERS: Record<number, { name: string; role: number }> = { 10: { name: 'boss', role: 4 }, 20: { name: 'mia', role: 3 }, 30: { name: 'leo', role: 2 }, 40: { name: 'guest', role: 1 } }
 const calls: { url: string; body?: any }[] = []
 const realFetch = globalThis.fetch
 let down = false
@@ -19,9 +21,11 @@ globalThis.fetch = (async (input: any, init?: any) => {
   const url = String(input), json = (x: unknown) => Response.json(x)
   calls.push({ url, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined })
   if (down) return new Response('{}', { status: 500 })
+  if (url.endsWith('/oauth/v1/token')) return json({ access_token: init.body.get('code') })
+  if (url.endsWith('/oauth/v1/userinfo')) { const n = init.headers.authorization.slice(7); return json({ sub: Object.keys(USERS).find((id) => USERS[+id].name === n), preferred_username: n, nickname: n }) }
   let m
   if (url.endsWith('/usernames/users')) { const n = JSON.parse(init.body).usernames[0]; return json({ data: Object.entries(USERS).filter(([, u]) => u.name === n).map(([id]) => ({ id: +id })) }) }
-  if ((m = url.match(/users\.roblox\.com\/v1\/users\/(\d+)/))) return json({ id: +m[1], name: USERS[+m[1]].name, displayName: USERS[+m[1]].name, description: USERS[+m[1]].about })
+  if ((m = url.match(/users\.roblox\.com\/v1\/users\/(\d+)/))) return json({ id: +m[1], name: USERS[+m[1]].name, displayName: USERS[+m[1]].name })
   if ((m = url.match(/v2\/users\/(\d+)\/groups/))) return json({ data: [{ group: { id: 777 }, role: ROLES[USERS[+m[1]].role - 1] }] })
   if ((m = url.match(/roles\/(\d+)\/users/))) return json({ data: Object.entries(USERS).filter(([, u]) => u.role === +m![1]).map(([id, u]) => ({ userId: +id, username: u.name, displayName: u.name })) })
   if (url.endsWith('/groups/777/roles')) return json({ roles: ROLES })
@@ -46,11 +50,14 @@ class Browser {
     return { status: r.status, data: await r.json().catch(() => null) as any }
   }
   async enter(name: string, setupCode?: string) {
-    const a = await this.req('POST', '/auth/phrase', { username: name, setupCode })
-    if (a.status !== 200) return a
-    const u = Object.values(USERS).find((x) => x.name === name)!
-    u.about = 'hi! ' + a.data.phrase
-    return this.req('POST', '/auth/phrase/check', { setupCode })
+    if (setupCode) return this.req('POST', '/auth/code', { username: name, setupCode })
+    const go = async (path: string) => {
+      const r = await app.request('http://dash.test/api/auth' + path, { headers: { cookie: [...this.jar].map((x) => x.join('=')).join('; ') } })
+      for (const c of r.headers.getSetCookie()) { const [k, v] = c.split(';')[0].split('='); this.jar.set(k, v) }
+      return r.headers.get('location')!
+    }
+    const state = new URL(await go('/roblox')).searchParams.get('state')
+    return { status: (await go(`/callback?code=${name}&state=${state}`)) === '/' ? 200 : 403, data: null }
   }
 }
 const boss = new Browser(), mia = new Browser(), leo = new Browser(), guest = new Browser()
@@ -66,6 +73,12 @@ before(async () => {
   assert.equal((await boss.req('PUT', w + '/roles', { perms: { 2: PERM_PRESETS.staff, 3: [...PERM_PRESETS.manager, 'staff.rank'] } })).status, 200)
   await new Promise((r) => setTimeout(r, 100)); await sync(r.data.id)
   for (const [b, n] of [[mia, 'mia'], [leo, 'leo'], [guest, 'guest']] as const) assert.equal((await b.enter(n)).status, 200)
+})
+
+test('the code from the log only opens the account of the owner', async () => {
+  assert.equal((await new Browser().enter('boss', 'let-me-in')).status, 200, 'the owner can come back with it')
+  assert.equal((await new Browser().enter('mia', 'let-me-in')).status, 403)
+  assert.equal((await new Browser().enter('boss', 'wrong')).status, 403)
 })
 
 test('only ranks with access get in', async () => {

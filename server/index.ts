@@ -60,7 +60,7 @@ if (process.env.NODE_ENV !== 'test') {
   const server = serve({ fetch: app.fetch, port }, () => {
     console.log(`\n  Baseplate is ready at ${PUBLIC_URL}`)
     if (DEMO) console.log('  Demo mode: everyone enters as the owner. Delete demo.db to start again.\n')
-    else if (needsOwner()) console.log(`  First time here? Your setup code is: ${SETUP_CODE}\n`)
+    else console.log(needsOwner() ? `  First time here? Your setup code is: ${SETUP_CODE}\n` : `  Can't get in? The owner can use this code: ${SETUP_CODE}\n`)
   })
   for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => { closeAll(); server.close(); void Promise.all([stopStorage(), new Promise((r) => setTimeout(r, 300))]).then(() => { db.close(); process.exit(0) }) })
   startStorage()

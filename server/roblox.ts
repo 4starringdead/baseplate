@@ -59,9 +59,9 @@ export async function userByName(username: string) {
   if (!r.data?.[0]) throw new RobloxError('There is no Roblox user with that name.', 404)
   return userById(r.data[0].id)
 }
-export async function userById(id: number): Promise<Person & { description: string }> {
+export async function userById(id: number): Promise<Person> {
   const u = await call(`https://users.roblox.com/v1/users/${id}`)
-  return { id: Number(u.id), username: u.name, displayName: u.displayName, avatar: '', description: u.description ?? '' }
+  return { id: Number(u.id), username: u.name, displayName: u.displayName, avatar: '' }
 }
 
 export async function avatars(ids: number[]): Promise<Map<number, string>> {
