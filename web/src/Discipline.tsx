@@ -2,24 +2,26 @@ import { useEffect, useState } from 'react'
 import { ArrowDown, ArrowUp, Check, Gavel, Plus, Trash2 } from 'lucide-react'
 import { defaultDiscipline, type Discipline, type SanctionType } from '../../shared/discipline.ts'
 import type { Extra } from '../../shared/mini.ts'
+import type { Check as Need } from '../../shared/promotion.ts'
 import type { Person } from '../../shared/types.ts'
 import { refreshAll, useData, useWs } from './api.ts'
 import { Load, Panel, WhoLink, type BlockProps } from './blocks/kit.tsx'
 import { ago, shortDate, t } from './i18n.ts'
 import { AnyWho, outsideText, PersonPick, type Found } from './Outside.tsx'
 import { Extras, Mini, MiniText, type MiniProps } from './Mini.tsx'
+import { Checks, RankNeeds } from './Promotion.tsx'
 import { samples } from './sample.ts'
 import { uid } from './sections.ts'
 import { ask, Button, ColorField, Dialog, Empty, IconButton, Long, Select, Text, Toggle, toast } from './ui.tsx'
 
 // ---------- Rank proposals ----------
-export type Proposal = { id: string; person: Person & { inTeam?: boolean }; from: string; to: string; up: boolean; reason: string; note: string; status: 'pending' | 'approved' | 'denied'; at: number; decidedAt: number | null; author: Person | null; reviewer: Person | null; extra?: Extra[]; canDecide: boolean; mine: boolean }
+export type Proposal = { id: string; person: Person & { inTeam?: boolean }; from: string; to: string; up: boolean; reason: string; note: string; status: 'pending' | 'approved' | 'denied'; at: number; decidedAt: number | null; author: Person | null; reviewer: Person | null; extra?: Extra[]; checks?: Need[]; canDecide: boolean; mine: boolean }
 
-export function ProposalForm({ p, why = '', onClose, preview }: MiniProps & { p: Person & { roleId?: string; rank?: number }; why?: string; onClose: () => void }) {
-  const { ws, send } = useWs(), [to, set] = useState(''), [reason, setReason] = useState(why), now = p.rank ?? 0, top = ws.me.isOwner ? 255 : ws.me.rank
+export function ProposalForm({ p, why = '', to: first = '', onClose, preview }: MiniProps & { p: Person & { roleId?: string; rank?: number }; why?: string; to?: string; onClose: () => void }) {
+  const { ws, send } = useWs(), [to, set] = useState(first), [reason, setReason] = useState(why), [stop, setStop] = useState(false), now = p.rank ?? 0, top = ws.me.isOwner ? 255 : ws.me.rank
   const kind = (rank: number) => (rank > now ? t('Promotion') : t('Demotion'))
-  return <Mini id="promotion" preview={preview} name={p.displayName} onClose={onClose} ok={!!to} texts={{ reason }} onSend={(extra) => send(`/staff/${p.id}/proposals`, 'POST', { roleId: to, reason, extra })} fields={{
-    rank: (f) => <Select label={f.label} hint={f.help || undefined} value={to} onChange={set} options={[['', t('Choose one')], ...ws.roles.filter((r) => r.rank < top && r.id !== p.roleId).map((r): [string, string] => [r.id, preview ? r.name : `${r.name} (${kind(r.rank)})`])]} />,
+  return <Mini id="promotion" preview={preview} name={p.displayName} onClose={onClose} ok={!!to && !stop} texts={{ reason }} onSend={(extra) => send(`/staff/${p.id}/proposals`, 'POST', { roleId: to, reason, extra })} fields={{
+    rank: (f) => <><Select label={f.label} hint={f.help || undefined} value={to} onChange={set} options={[['', t('Choose one')], ...ws.roles.filter((r) => r.rank < top && r.id !== p.roleId).map((r): [string, string] => [r.id, preview ? r.name : `${r.name} (${kind(r.rank)})`])]} />{!preview && <RankNeeds id={p.id} roleId={ws.roles.some((r) => r.id === to && r.rank > now) ? to : ''} onStop={setStop} />}</>,
     reason: (f) => <MiniText long f={f} value={reason} onChange={setReason} /> }} />
 }
 const STATUS = () => ({ pending: t('Pending'), approved: t('Approved'), denied: t('Denied') })
@@ -28,7 +30,7 @@ export function ProposalItem({ x, who }: { x: Proposal; who?: boolean }) {
   const decide = async () => { await send(`/proposals/${x.id}`, 'POST', { status: say, note }); refreshAll(); setSay(null); toast(say === 'approved' ? t('Rank changed') : t('Proposal denied')) }
   return <li className="case"><div className="row between wrap">{who ? <AnyWho p={x.person} sub={`${x.from} → ${x.to}`} /> : <b className="row tight">{x.up ? <ArrowUp size={17} className="good" aria-label={t('Promotion')} /> : <ArrowDown size={17} className="bad" aria-label={t('Demotion')} />}{x.from} → {x.to}</b>}
     {x.canDecide && !ws.me.viewing ? <span className="row"><Button small onClick={() => setSay('approved')}><Check size={16} />{t('Approve')}</Button><Button small kind="quiet" onClick={() => setSay('denied')}>{t('Deny')}</Button></span> : <span className={`tag ${x.status}`}>{STATUS()[x.status]}</span>}</div>
-    {x.reason && <p>{x.reason}</p>}<Extras x={x.extra} />
+    {x.reason && <p>{x.reason}</p>}{!!x.checks?.length && <Checks list={x.checks} />}<Extras x={x.extra} />
     <small className="muted">{x.author && t('Proposed by {name}, {when}', { name: x.author.displayName, when: ago(x.at) })}{x.reviewer && `. ${t('Decided by {name}', { name: x.reviewer.displayName })}`}{x.note && `: ${x.note}`}</small>
     {x.mine && x.status === 'pending' && <div><Button small kind="quiet" onClick={async () => { await send(`/proposals/${x.id}`, 'DELETE'); refreshAll() }}>{t('Withdraw')}</Button></div>}
     {say && <Dialog title={say === 'approved' ? t('Give {name} the rank {rank}?', { name: x.person.displayName, rank: x.to }) : t('Deny the proposal?')} onClose={() => setSay(null)}>{say === 'approved' && <p>{t('It changes in the Roblox group right away.')}</p>}<Text label={`${t('Note for {name}', { name: x.author?.displayName ?? '' })} (${t('optional')})`} value={note} maxLength={500} onChange={setNote} /><div className="row end"><Button onClick={() => setSay(null)}>{t('Cancel')}</Button><Button kind={say === 'approved' ? 'main' : 'danger'} onClick={decide}>{say === 'approved' ? t('Approve') : t('Deny')}</Button></div></Dialog>}</li>

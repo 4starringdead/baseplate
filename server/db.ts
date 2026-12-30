@@ -102,6 +102,10 @@ CREATE TABLE outsiders(wid TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CAS
 CREATE TABLE doc_folders(id TEXT PRIMARY KEY, wid TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, kind TEXT NOT NULL, name TEXT NOT NULL, color TEXT NOT NULL, roles TEXT NOT NULL, parent_id TEXT NOT NULL DEFAULT '');
 ALTER TABLE docs ADD COLUMN url TEXT NOT NULL DEFAULT '';
 ALTER TABLE docs ADD COLUMN folder_id TEXT NOT NULL DEFAULT '';
+`, `
+ALTER TABLE workspaces ADD COLUMN promotion TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE proposals ADD COLUMN checks TEXT NOT NULL DEFAULT '';
+CREATE TABLE rank_since(wid TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id), role_id TEXT NOT NULL, at INTEGER NOT NULL, sure INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(wid,user_id));
 `]
 
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version

@@ -10,7 +10,7 @@ When you create a company, a wizard asks for your group, your look and the secti
 
 - **Sections**: home, wall, activity, quotas, time off, sessions, staff, docs, policies, alliances, recommendations, and any you invent
 - **A real editor**: layers, multi-select, align and distribute, an adjustable snap in studs (0 moves freely), zoom, copy style, lock and hide, a phone view with its own order, and earlier versions of every canvas
-- **Promotions and sanctions**: someone proposes a rank and someone else decides, with points, limits, suspensions and answers for sanctions
+- **Promotions and sanctions**: requirements for each rank (hours, days, quotas, sessions, forms, no sanctions), a list of who is ready, proposals that someone else decides, and points, limits, suspensions and answers for sanctions
 - **Quotas of every kind**: minutes, sessions, or marked by hand by each line manager
 - **Small forms, your way**: change the texts, colors, frame, order and options of the everyday windows, put images that stick out of them, and add your own questions
 - **Live**: posts, sign-ups and approvals appear at once, with who is here now, reactions, notifications and a warning when two people edit the same canvas

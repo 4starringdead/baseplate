@@ -1,5 +1,6 @@
 // Types and catalogs used by both the server and the web app.
 import type { Discipline } from './discipline.ts'
+import type { Promotion } from './promotion.ts'
 import type { MiniForm, MiniId } from './mini.ts'
 import type { ProfileField } from './profile.ts'
 
@@ -11,7 +12,7 @@ export const BLOCK_TYPES = [
   'text', 'image', 'shape', 'button', 'wall', 'sessions', 'quotas', 'activity',
   'leaderboard', 'notices', 'staff', 'docs', 'collection', 'stat', 'icon', 'video', 'form', 'forms', 'online',
   'rich', 'callout', 'countdown', 'clock', 'links', 'poll', 'pinned', 'heatmap', 'goal', 'hours', 'groups', 'quota-done', 'next-session', 'hosts', 'calendar',
-  'birthdays', 'newcomers', 'org', 'ranks', 'spotlight', 'times', 'career', 'to-sign', 'signatures', 'answers', 'list-chart', 'top-entries', 'proposals', 'sanctions',
+  'birthdays', 'newcomers', 'org', 'ranks', 'spotlight', 'times', 'career', 'to-sign', 'signatures', 'answers', 'list-chart', 'top-entries', 'proposals', 'sanctions', 'ready',
 ] as const
 export type BlockType = (typeof BLOCK_TYPES)[number]
 /** Blocks that show one of the company's lists. */
@@ -239,6 +240,7 @@ export type Workspace = {
   words: Record<string, string>
   signIn: SignInLook
   discipline: Discipline
+  promotion: Promotion
   /** Changes to the small forms, by form. */
   dialogs: Partial<Record<MiniId, MiniForm>>
   /** Details shown on the page of each person. */

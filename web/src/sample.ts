@@ -26,6 +26,10 @@ export const samples = {
   ],
   staff: () => PEOPLE.map((x, i) => ({ ...x, role: [t('Manager'), t('Supervisor'), t('Staff'), t('Staff'), t('Trainee')][i], roleId: '', roleIds: [], rank: 200 - i, away: i === 3, minutes: 310 - i * 55 })),
   proposals: () => [{ id: '1', person: PEOPLE[3], from: t('Staff'), to: t('Supervisor'), up: true, reason: t('Has hosted every weekend for two months.'), note: '', status: 'pending' as const, at: now - 5 * H, decidedAt: null, author: PEOPLE[1], reviewer: null, canDecide: true, mine: false }],
+  ready: () => [
+    { person: { ...PEOPLE[3], inTeam: true, inGroup: true, role: t('Staff'), roleId: '', rank: 50, canPropose: true }, asked: '', next: [{ roleId: '1', role: t('Supervisor'), since: now - 700 * H, known: true, strict: false, ready: true, checks: [{ key: 'minutes' as const, value: 400, target: 300, met: true }] }] },
+    { person: { ...PEOPLE[4], inTeam: true, inGroup: true, role: t('Staff'), roleId: '', rank: 50, canPropose: true }, asked: '', next: [{ roleId: '1', role: t('Supervisor'), since: now - 700 * H, known: true, strict: false, ready: false, checks: [{ key: 'minutes' as const, value: 210, target: 300, met: false }, { key: 'days' as const, value: 29, target: 14, met: true }] }] },
+  ],
   sanctions: () => ({ limit: 3, people: [{ person: PEOPLE[2], role: t('Staff'), points: 2, items: [{ id: '1', name: t('Warning'), color: '#B7791F', points: 1, reason: t('Left a session without saying anything'), at: now - 60 * H, expiresAt: null, until: null, seenAt: null, reply: '', replyAt: null, revokedAt: null, revokeNote: '', revoker: null, author: PEOPLE[1], active: true }] }] }),
   folders: (kind: string) => (kind === 'policy' ? [] : [{ id: 'f1', kind, name: t('Trainings'), color: '#0D69AC', roles: [], parentId: '' }]),
   docs: (kind: string) => (kind === 'policy' ? [t('Code of conduct'), t('Uniform rules')] : [t('Staff handbook'), t('How to host a session'), t('Radio codes')]).map((title, i) => ({ id: String(i), kind, title, url: '', folderId: '', roles: [], version: 1, at: now - i * 30 * H, author: PEOPLE[0], signed: i === 0 })),

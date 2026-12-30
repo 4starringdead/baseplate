@@ -308,6 +308,10 @@ a.who { color: inherit; text-decoration: none; } a.who:hover b { text-decoration
 .marks { list-style: none; margin: 0; padding: 0; } .marks li { display: flex; justify-content: space-between; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding: 9px 0; border-bottom: 1px solid var(--line); } .marks li:last-child { border: 0; } .mark { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .mark .segments button { display: inline-flex; align-items: center; gap: 5px; } .mark .chips { gap: 4px; } .mark .chips button { min-width: 34px; padding: 0 9px; justify-content: center; } .mark input[type='number'] { width: 74px; min-height: 36px; } .ranking li.markable { grid-template-columns: minmax(130px, 1fr) auto; }
 @media (max-width: 560px) { .three { grid-template-columns: 1fr; } .ranking li.markable { grid-template-columns: 1fr; } }
 
+/* Requirements to go up */
+.needs { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; } .needs li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 9px; align-items: center; color: var(--muted); } .needs li.met { color: inherit; } .needs li.met > svg { color: var(--good); } .needs small { font-variant-numeric: tabular-nums; }
+.needs-box { margin-top: 10px; display: grid; gap: 10px; padding: 13px 15px; border-radius: min(var(--r), 12px); background: var(--soft); } .needs-note { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 14px 0 0 !important; font-size: 14px; } .near-title { font-size: 15px; margin: 18px 0 10px; } .settings .box h3 { margin: 0; }
+
 /* People who may not be on the team */
 .picked { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 12px; border: 1px solid var(--line-strong); border-radius: min(var(--r), 12px); background: var(--surface); }
 .pick-any > label { display: flex; flex-direction: column; gap: 6px; } .pick-any .row { font-weight: 400; } .pick-any input { flex: 1; min-width: 0; }

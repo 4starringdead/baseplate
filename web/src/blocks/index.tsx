@@ -1,5 +1,5 @@
 // The catalog of blocks. To add one: write its component, describe it here and add its name to BLOCK_TYPES in shared/types.ts.
-import { AlarmClock, Cake, CalendarRange, ChartNoAxesColumn, ChartPie, CircleCheckBig, Clock, FileClock, Flame, Gavel, Goal, Globe, Hourglass, Link2, ListOrdered, Medal, Megaphone, Network, NotebookText, PenLine, Pin, Signature, TrendingUp, UserPlus, UsersRound, Vote, ClipboardList, ClipboardPen, ChartColumn, CalendarDays, CalendarOff, FileText, Hash, Image, LayoutList, MessageSquareText, MousePointerClick, Play, Radio, Shapes, Star, Target, Trophy, Type, Users, type LucideIcon } from 'lucide-react'
+import { AlarmClock, BadgeCheck, Cake, CalendarRange, ChartNoAxesColumn, ChartPie, CircleCheckBig, Clock, FileClock, Flame, Gavel, Goal, Globe, Hourglass, Link2, ListOrdered, Medal, Megaphone, Network, NotebookText, PenLine, Pin, Signature, TrendingUp, UserPlus, UsersRound, Vote, ClipboardList, ClipboardPen, ChartColumn, CalendarDays, CalendarOff, FileText, Hash, Image, LayoutList, MessageSquareText, MousePointerClick, Play, Radio, Shapes, Star, Target, Trophy, Type, Users, type LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Block, BlockType } from '../../../shared/types.ts'
 import { ActivityBlock, LeaderboardBlock, OnlineBlock, StaffBlock, StatBlock, WallBlock } from './team.tsx'
@@ -9,6 +9,7 @@ import { CollectionBlock } from './library.tsx'
 import { FormBlock, FormsBlock } from './forms.tsx'
 import type { BlockProps } from './kit.tsx'
 import { AnswersBlock, BirthdaysBlock, CalendarBlock, CalloutBlock, CareerBlock, ClockBlock, CountdownBlock, GoalBlock, GroupsBlock, HeatmapBlock, HostsBlock, HoursBlock, LinksBlock, ListChartBlock, NewcomersBlock, NextSessionBlock, OrgBlock, PinnedBlock, PollBlock, QuotaDoneBlock, RanksBlock, RichBlock, SignaturesBlock, SpotlightBlock, TimesBlock, TopEntriesBlock, ToSignBlock } from './widgets.tsx'
+import { ReadyBlock } from '../Promotion.tsx'
 import { ProposalsBlock, SanctionsBlock } from '../Discipline.tsx'
 import { NoticesBlock, QuotasBlock, SessionsBlock } from './work.tsx'
 
@@ -50,6 +51,7 @@ export const SPECS: Record<BlockType, Spec> = {
   wall: { label: 'Wall', icon: MessageSquareText, group: 'Wall', view: WallBlock, w: 12, h: 13, props: { limit: 5 }, controls: [...TITLE, { key: 'composer', label: 'Writing box on top', kind: 'toggle' }, LIMIT(100)] },
   sessions: { label: 'Sessions', icon: CalendarDays, group: 'Sessions', view: SessionsBlock, w: 9, h: 10, props: { view: 'list', limit: 5 }, controls: [...TITLE, { key: 'view', label: 'View', kind: 'choice', options: [['list', 'List'], ['week', 'Week']] }, LIMIT(50)] },
   proposals: { label: 'Rank proposals', icon: TrendingUp, group: 'Staff', view: ProposalsBlock, w: 12, h: 12, props: { view: 'pending' }, controls: [...TITLE, { key: 'view', label: 'Show', kind: 'choice', options: [['pending', 'Pending'], ['all', 'All']] }] },
+  ready: { label: 'Ready to go up', icon: BadgeCheck, group: 'Staff', view: ReadyBlock, w: 12, h: 12, props: { close: true }, controls: [...TITLE, { key: 'close', label: 'Also show who is close', kind: 'toggle' }] },
   sanctions: { label: 'Active sanctions', icon: Gavel, group: 'Staff', view: SanctionsBlock, w: 12, h: 12, props: {}, controls: TITLE },
   quotas: { label: 'Quotas', icon: Target, group: 'Activity', view: QuotasBlock, w: 9, h: 8, props: { scope: 'mine' }, controls: [...TITLE, SCOPE] },
   activity: { label: 'Activity chart', icon: ChartColumn, group: 'Activity', view: ActivityBlock, w: 12, h: 10, props: { scope: 'mine', days: 14 }, controls: [...TITLE, SCOPE, { key: 'days', label: 'Period', kind: 'choice', number: true, options: [['7', '7 days'], ['14', '14 days'], ['30', '30 days']] }] },

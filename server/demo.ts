@@ -1,5 +1,6 @@
 // Fills a made-up company so anyone can try the dashboard with `npm run demo`. Every person here is made up.
 import { defaultDiscipline } from '../shared/discipline.ts'
+import { emptyRequirement } from '../shared/promotion.ts'
 import { DEFAULT_THEME, PERM_PRESETS } from '../shared/types.ts'
 import { FORM_STARTERS } from '../shared/forms.ts'
 import { FORM_LAYOUTS, localize, TEMPLATES } from '../shared/templates.ts'
@@ -36,6 +37,7 @@ export function seed() {
     roles.forEach(([n, rank, count, perms], i) => run('INSERT INTO roles(wid,id,name,rank,member_count,perms) VALUES(?,?,?,?,?,?)', w, String(i + 1), n, rank, count, JSON.stringify(perms)))
     names.forEach((_, i) => run('INSERT INTO members VALUES(?,?,?)', w, i + 1, JSON.stringify([String(i === 0 ? 1 : i < 4 ? 2 : i < 8 ? 3 : i < 13 ? 4 : 5)])))
     run('INSERT INTO teams(id,wid,name,color,perms,roles,people) VALUES(?,?,?,?,?,?,?)', 'hr', w, pick('Human Resources', 'Recursos Humanos'), '#6B327C', JSON.stringify(['access', 'forms.review', 'staff.notes']), '[]', JSON.stringify([{ id: 9 }, { id: 12 }]))
+    run('UPDATE workspaces SET promotion=? WHERE id=?', JSON.stringify({ 4: { ...emptyRequirement(['5']), minutes: 60, days: 7, clean: true }, 3: { ...emptyRequirement(['4']), minutes: 240, days: 14, hosted: 1, quotas: 1, clean: true } }), w)
     const lists: Record<string, string> = {}
     for (const x of TEMPLATES) lists[x.id] = addPage(w, {
       name: t(x.name), template: x.id, blocks: x.layouts[0].blocks.map((b) => ({ ...b, id: newId(), props: localize(b.props, t) })),

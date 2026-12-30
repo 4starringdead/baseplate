@@ -1,4 +1,5 @@
 // Forms: the public side (read and send) and the staff side (build, review and decide).
+import { trackRanks } from './promotion.ts'
 import { Hono, type Context } from 'hono'
 import { DEFAULT_FORM, FORM_STARTERS, grade, problem, QUESTION_TYPES, visible, type Answers, type Form, type FormSettings, type Question } from '../shared/forms.ts'
 import { all, DEMO, get, newId, run, tx } from './db.ts'
@@ -200,6 +201,7 @@ export function staffForms(ws: Hono<Env>) {
         if (!DEMO) { const key = secrets(w.id).robloxKey ?? process.env.ROBLOX_API_KEY ?? fail('Add a Roblox API key in Settings, Integrations to change ranks from here.'); await roblox.changeRole(w.groupId, r.user_id, now.id, to.id, key) }
         run('INSERT INTO members VALUES(?,?,?) ON CONFLICT DO UPDATE SET roles=excluded.roles', w.id, r.user_id, JSON.stringify([...held.filter((x) => x !== now.id && x !== to.id), to.id]))
         run('INSERT INTO staff_log(id,wid,user_id,author_id,kind,body,at) VALUES(?,?,?,?,?,?,?)', newId(), w.id, r.user_id, c.get('me').id, 'rank', `${now.name} → ${to.name} (${f.name})`, Date.now())
+        trackRanks(w.id, [{ id: r.user_id, roleId: to.id, role: to.name }])
         ranked = to.name
       }
     }

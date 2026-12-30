@@ -9,6 +9,7 @@ import { tell } from './live.ts'
 import { miniExtra, miniText } from './mini.ts'
 import { outsider, refresh } from './outside.ts'
 import { bossOf } from './people.ts'
+import { towards } from './promotion.ts'
 import { audit, can, need, staff, type Ctx, type Env } from './workspace.ts'
 
 const DAY = 86400_000
@@ -87,7 +88,7 @@ export function disciplineRoutes(ws: Hono<Env>, tools: { canRank: (c: Ctx, id: n
   // ---------- Rank proposals ----------
   const decides = (c: Ctx, r: any, p: Member | undefined) => { const to = p && readRoles(c.get('w').id).find((x) => x.id === r.to_id); return !!to && r.status === 'pending' && tools.canRank(c, p!.id, p!.rank) && to.rank <= c.get('me').maxRank && (r.author_id !== c.get('me').id || c.get('me').isOwner) }
   const deals = (c: Ctx) => can(c, 'staff.rank') || can(c, 'staff.propose')
-  const show = (c: Ctx, rows: any[]) => { const wid = c.get('w').id, team = new Map(staff(wid).map((p) => [p.id, p])), who = (id: number) => team.get(id) ?? outsider(wid, id); return rows.filter((r) => who(r.user_id)).map((r) => ({ id: r.id, person: { ...brief(who(r.user_id)), inTeam: team.has(r.user_id) }, from: r.from_name, to: r.to_name, up: !!r.up, reason: r.reason, note: r.note, status: r.status, at: r.at, decidedAt: r.decided_at, author: user(r.author_id), reviewer: user(r.reviewer_id), extra: JSON.parse(r.extra), canDecide: decides(c, r, who(r.user_id)), mine: r.author_id === c.get('me').id })) }
+  const show = (c: Ctx, rows: any[]) => { const wid = c.get('w').id, team = new Map(staff(wid).map((p) => [p.id, p])), who = (id: number) => team.get(id) ?? outsider(wid, id); return rows.filter((r) => who(r.user_id)).map((r) => ({ id: r.id, person: { ...brief(who(r.user_id)), inTeam: team.has(r.user_id) }, from: r.from_name, to: r.to_name, up: !!r.up, reason: r.reason, note: r.note, status: r.status, at: r.at, decidedAt: r.decided_at, author: user(r.author_id), reviewer: user(r.reviewer_id), extra: JSON.parse(r.extra), checks: r.status === 'pending' ? r.up ? towards(c.get('w'), who(r.user_id)!, r.to_id)?.checks ?? [] : [] : r.checks ? JSON.parse(r.checks) : [], canDecide: decides(c, r, who(r.user_id)), mine: r.author_id === c.get('me').id })) }
   ws.get('/proposals', (c) => c.json(show(c, all(`SELECT * FROM proposals WHERE wid=? AND (author_id=? OR ?) AND user_id<>? ORDER BY status='pending' DESC, at DESC LIMIT 60`, c.get('w').id, c.get('me').id, +deals(c), c.get('me').isOwner ? -1 : c.get('me').id))))
   ws.get('/staff/:id/proposals', (c) => c.json(show(c, all('SELECT * FROM proposals WHERE wid=? AND user_id=? AND (author_id=? OR ?) AND user_id<>? ORDER BY at DESC LIMIT 30', c.get('w').id, Number(c.req.param('id')), c.get('me').id, +deals(c), c.get('me').isOwner ? -1 : c.get('me').id))))
   ws.post('/staff/:id/proposals', async (c) => {
@@ -99,6 +100,8 @@ export function disciplineRoutes(ws: Hono<Env>, tools: { canRank: (c: Ctx, id: n
     if (to.rank >= (me.isOwner ? 255 : me.rank)) fail('You can not propose a rank that high.', 403)
     if (to.id === p.roleId) fail('They already have that rank.')
     if (get("SELECT 1 FROM proposals WHERE wid=? AND user_id=? AND status='pending'", w.id, p.id)) fail('There is already a proposal waiting for that person.', 409)
+    const goal = to.rank > p.rank ? towards(w, p, to.id) : null
+    if (goal?.strict && !goal.ready && !me.isOwner) fail(`${p.displayName} does not meet the requirements for that rank yet.`, 409)
     run('INSERT INTO proposals(id,wid,user_id,author_id,from_id,from_name,to_id,to_name,up,reason,at,extra) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', newId(), w.id, p.id, me.id, p.roleId, p.role, to.id, to.name, +(to.rank > p.rank), miniText(w.id, 'promotion', 'reason', v.reason, 'Reason', 2000), Date.now(), miniExtra(w.id, 'promotion', v.extra))
     tell(w.id, staff(w.id).filter((x) => x.id !== p.id && x.can('staff.rank') && x.rank > Math.max(p.rank, to.rank)).map((x) => x.id), 'proposal', { who: me.displayName, name: p.displayName, rank: to.name }, mate ? `person:${p.id}/history` : 'proposals:', me.id)
     audit(c, 'Proposed a rank', `${p.username}: ${p.role} → ${to.name}`)
@@ -113,12 +116,14 @@ export function disciplineRoutes(ws: Hono<Env>, tools: { canRank: (c: Ctx, id: n
     const p = mate ?? (outsider(w.id, r.user_id) ? await refresh(w.id, w.groupId, r.user_id) : fail('That person is not in the team.', 404))
     if (status === 'approved' && !p.roleId) fail('That person is not in the group. They have to join it before they can get a rank.', 409)
     if (!decides(c, r, p)) fail(r.author_id === me.id ? 'Someone else has to decide on your own proposal.' : 'You can only change the rank of people below you.', 403)
+    // What they met is kept as it was on the day it was decided.
+    const checks = r.up ? towards(w, p, r.to_id)?.checks ?? [] : []
     if (status === 'approved') {
       if (p.roleId !== r.from_id) fail('Their rank has changed since then. Make a new proposal.', 409)
       busy.add(r.id)
       try { await tools.setRank(c, p, readRoles(w.id).find((x) => x.id === r.to_id)!) } finally { busy.delete(r.id) }
     }
-    run('UPDATE proposals SET status=?, reviewer_id=?, note=?, decided_at=? WHERE id=?', status, me.id, note, Date.now(), r.id)
+    run('UPDATE proposals SET status=?, reviewer_id=?, note=?, decided_at=?, checks=? WHERE id=?', status, me.id, note, Date.now(), JSON.stringify(checks), r.id)
     tell(w.id, [r.author_id], status === 'approved' ? 'proposal-yes' : 'proposal-no', { name: p.displayName, rank: r.to_name }, staff(w.id).some((x) => x.id === p.id) ? `person:${p.id}/history` : 'proposals:', me.id)
     audit(c, status === 'approved' ? 'Approved a rank proposal' : 'Denied a rank proposal', `${p.username}: ${r.to_name}`)
     return c.json({ ok: true })

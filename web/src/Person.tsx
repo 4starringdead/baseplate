@@ -8,6 +8,8 @@ import { OnlineCtx, refreshAll, useData, useWs } from './api.ts'
 import { ago, clock, duration, fullDate, getLang, isoDate, monthDay, number, shortDate, since, t } from './i18n.ts'
 import { Avatar, Button, ColorField, Dialog, Empty, IconButton, ImageField, Long, Segments, Select, Skeleton, Text, Toggle, toast, zones } from './ui.tsx'
 import { Load, Who, WhoLink } from './blocks/kit.tsx'
+import type { Next } from '../../shared/promotion.ts'
+import { NextCards } from './Promotion.tsx'
 import { ProposalForm, ProposalItem, SanctionForm, SanctionsTab, type Proposal } from './Discipline.tsx'
 import { MarkControl, MarkNote, type QuotaPerson } from './Marks.tsx'
 import type { Extra } from '../../shared/mini.ts'
@@ -72,6 +74,7 @@ const Card = ({ title, action, children }: { title?: string; action?: ReactNode;
 // ---------- Details ----------
 function Details({ p, onEdit }: { p: Full; onEdit: () => void }) {
   const people = useData<Person[]>(p.fields.some((f) => f.kind === 'member' && f.value) ? '/people' : null), line = p.manager || p.reports.length
+  const { ws } = useWs(), self = p.id === ws.me.id, next = useData<{ list: Next[]; canSet: boolean }>(self || p.canPropose || p.canRank || ws.me.isOwner ? `/staff/${p.id}/next` : null).data, goals = !!next?.list.length
   const show = (f: Detail): ReactNode => {
     const v = f.value
     if (f.kind === 'username') return '@' + p.username
@@ -91,9 +94,9 @@ function Details({ p, onEdit }: { p: Full; onEdit: () => void }) {
     if (f.kind === 'link') return <a href={v} target="_blank" rel="noopener noreferrer">{String(v).replace(/^https?:\/\/(www\.)?/, '').slice(0, 60)}</a>
     return f.kind === 'select' ? <span className="tag">{v}</span> : <span className="lines">{v}</span>
   }
-  return <div className={line ? 'person-two' : ''}>
+  return <div className={line || goals ? 'person-two' : ''}>
     <Card><dl className="person-list">{p.fields.map((f) => { const v = show(f); return <div key={f.id}><dt>{fieldName(f)}</dt><dd>{v ?? (f.canEdit ? <button type="button" className="fill-in" onClick={onEdit}><Plus size={15} aria-hidden />{t('Add')}<span className="sr">{fieldName(f)}</span></button> : <span className="muted">{f.kind === 'teams' ? t('None') : t('Not set')}</span>)}</dd></div> })}</dl></Card>
-    {!!line && <Card title={t('Chain of command')}><ol className="chain">{p.manager && <li><WhoLink p={p.manager} size={40} /></li>}<li className="me"><Who p={p} size={40} sub={p.role} /></li>{p.reports.map((x) => <li key={x.id} className="under"><WhoLink p={x} size={32} /></li>)}</ol></Card>}
+    {(!!line || goals) && <div className="person-stack">{goals && <NextCards id={p.id} self={self} name={p.displayName} list={next!.list} canSet={next!.canSet} />}{!!line && <Card title={t('Chain of command')}><ol className="chain">{p.manager && <li><WhoLink p={p.manager} size={40} /></li>}<li className="me"><Who p={p} size={40} sub={p.role} /></li>{p.reports.map((x) => <li key={x.id} className="under"><WhoLink p={x} size={32} /></li>)}</ol></Card>}</div>}
   </div>
 }
 

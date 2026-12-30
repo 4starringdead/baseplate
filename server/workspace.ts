@@ -8,6 +8,7 @@ import { all, DEMO, get, run, tx, unseal } from './db.ts'
 import { currentUser, savePerson } from './auth.ts'
 import { fail } from './input.ts'
 import { refreshAll } from './outside.ts'
+import { trackRanks } from './promotion.ts'
 import * as roblox from './roblox.ts'
 
 export type Me = Person & Omit<Access, 'sources' | 'teams'> & { roles: string[]; viewing?: string }
@@ -24,7 +25,7 @@ export function readNav(row: any): Nav {
 export const readFonts = (wid: string) => all("SELECT id, name, url FROM media WHERE wid=? AND kind='font' ORDER BY name", wid) as Workspace['fonts']
 
 export function readWorkspace(row: any): Workspace {
-  return { discipline: row.discipline ? JSON.parse(row.discipline) : defaultDiscipline(row.language === 'es'), dialogs: JSON.parse(row.dialogs), profile: row.profile ? JSON.parse(row.profile) : DEFAULT_PROFILE, nav: readNav(row), fonts: readFonts(row.id), words: JSON.parse(row.words), signIn: { on: false, title: '', text: '', image: '', ...JSON.parse(row.sign_in) }, id: row.id, name: row.name, groupId: row.group_id, language: row.language, timezone: row.timezone, theme: { ...DEFAULT_THEME, ...JSON.parse(row.theme) } as Theme, setupStep: row.setup_step, ownerId: row.owner_id }
+  return { discipline: row.discipline ? JSON.parse(row.discipline) : defaultDiscipline(row.language === 'es'), promotion: JSON.parse(row.promotion), dialogs: JSON.parse(row.dialogs), profile: row.profile ? JSON.parse(row.profile) : DEFAULT_PROFILE, nav: readNav(row), fonts: readFonts(row.id), words: JSON.parse(row.words), signIn: { on: false, title: '', text: '', image: '', ...JSON.parse(row.sign_in) }, id: row.id, name: row.name, groupId: row.group_id, language: row.language, timezone: row.timezone, theme: { ...DEFAULT_THEME, ...JSON.parse(row.theme) } as Theme, setupStep: row.setup_step, ownerId: row.owner_id }
 }
 export function membership(w: Workspace, user: Person, book = readBook(w.id)): Me {
   const row = get('SELECT roles FROM members WHERE wid=? AND user_id=?', w.id, user.id)
@@ -139,6 +140,7 @@ export async function sync(wid: string): Promise<number> {
       }
       if (!unread.size) run('UPDATE workspaces SET synced_at=? WHERE id=?', Date.now(), wid)
     })
+    trackRanks(wid, staff(wid))
     if (!DEMO) await refreshAll(wid, groupId)
     return unread.size
   } finally { running.delete(wid) }

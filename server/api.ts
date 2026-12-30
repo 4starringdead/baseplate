@@ -16,6 +16,7 @@ import { canPropose, canSanction, disciplineRoutes } from './discipline.ts'
 import { docRoutes, searchDocs } from './docs.ts'
 import { miniExtra, miniRoutes, miniText } from './mini.ts'
 import { anyone, card, keepOutsider, outsideRoutes } from './outside.ts'
+import { promotionRoutes, trackRanks } from './promotion.ts'
 import { trackerIngest, trackerRoutes } from './tracker.ts'
 import { connected, restoreRoutes, rules, storageFails, storageOf, storageRoutes } from './storage.ts'
 import { widgetRoutes } from './widgets.ts'
@@ -671,6 +672,7 @@ async function setRank(c: Ctx, p: ReturnType<typeof staff>[number], to: ReturnTy
   // They may come from outside the team, or leave it with this change.
   run('INSERT INTO members VALUES(?,?,?) ON CONFLICT DO UPDATE SET roles=excluded.roles', w.id, p.id, held)
   keepOutsider(w.id, p.id, JSON.parse(held))
+  trackRanks(w.id, [{ id: p.id, roleId: to.id, role: to.name }])
   run('INSERT INTO staff_log(id,wid,user_id,author_id,kind,body,at) VALUES(?,?,?,?,?,?,?)', newId(), w.id, p.id, me.id, 'rank', `${p.role} → ${to.name}`, Date.now())
   tell(w.id, [p.id], 'rank', { rank: to.name }, '', me.id)
 }
@@ -687,6 +689,7 @@ ws.post('/staff/:id/rank', async (c) => {
   return c.json({ ok: true })
 })
 disciplineRoutes(ws, { canRank, setRank })
+promotionRoutes(ws, { progress, canPropose, canRank })
 outsideRoutes(ws, { canPropose, limit })
 
 docRoutes(ws)

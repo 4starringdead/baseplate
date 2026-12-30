@@ -43,7 +43,7 @@ after(() => { globalThis.fetch = realFetch })
 
 const { app } = await import('../server/index.ts')
 const { sync } = await import('../server/workspace.ts')
-const { run } = await import('../server/db.ts')
+const { get, run } = await import('../server/db.ts')
 const { rules } = await import('../server/storage.ts')
 rules.required = false
 
@@ -665,4 +665,39 @@ test('the calendar and the hours add up to the minutes of the visits', async () 
   const sum = (x: number[]) => x.reduce((a, b) => a + b, 0), days = (await leo.req('GET', w + '/widget/days?weeks=6')).data, hours = (await leo.req('GET', w + '/widget/hours')).data
   assert.equal(hours.length, 24); assert.ok(Math.abs(sum(hours) - 26 * 60) <= 24); assert.ok(Math.abs(sum(days.map((d: any) => d.minutes)) - 26 * 60) <= 3); assert.ok(days.every((d: any) => d.minutes <= 24 * 60))
   assert.equal(new Date(days[0].date).getUTCDay(), 1, 'weeks start on Monday')
+})
+test('requirements to go up: who meets them, who does not, and who can see it', async () => {
+  const need = { from: ['2'], minutes: 60, days: 14, hosted: 0, attended: 0, quotas: 1, clean: true, form: '', strict: true }, put = (b: Browser, promotion: object) => b.req('PUT', w + '/promotion', { promotion }), DAY = 86400_000
+  run('DELETE FROM sanctions'); run('DELETE FROM proposals'); run('DELETE FROM activity WHERE user_id=30'); run('DELETE FROM quotas'); run('DELETE FROM rank_since'); run("DELETE FROM staff_log WHERE user_id=30"); run('UPDATE members SET roles=? WHERE user_id=30', '["2"]')
+  assert.equal((await put(leo, { 3: need })).status, 403); assert.equal((await put(boss, { 3: { ...need, from: [] } })).status, 400); assert.equal((await put(boss, { 3: { ...need, from: ['3'] } })).status, 400, 'not from the rank itself')
+  assert.equal((await put(boss, { 3: need })).status, 200); assert.equal((await boss.req('GET', w)).data.promotion[3].days, 14)
+  const next = async (b: Browser, q = '') => (await b.req('GET', w + '/staff/30/next' + q)).data, by = (n: any) => Object.fromEntries(n.checks.map((x: any) => [x.key, x.met]))
+  let n = (await next(leo)).list[0]; assert.equal(n.roleId, '3'); assert.deepEqual(by(n), { minutes: false, days: false, clean: true }, 'without quotas they are not asked'); assert.equal(n.known, false)
+  assert.equal((await leo.req('GET', w + '/staff/20/next')).status, 403); assert.equal((await leo.req('PUT', w + '/staff/30/rank-since', { date: '2020-01-01' })).status, 403)
+  assert.equal((await leo.req('GET', w + '/ready')).data.length, 0)
+  // Correcting the date makes the earlier hours count.
+  const ago = (d: number) => new Date(Date.now() - d * DAY).toISOString().slice(0, 10), play = (d: number, h: number) => run('INSERT INTO activity(id,wid,user_id,start,end,job) VALUES(?,?,?,?,?,?)', `play${d}`, w.slice(3), 30, Date.now() - d * DAY, Date.now() - d * DAY + h * 3600_000, 'x')
+  play(100, 9); play(10, 2)
+  assert.equal((await boss.req('PUT', w + '/staff/30/rank-since', { date: ago(-3) })).status, 400); assert.equal((await boss.req('PUT', w + '/staff/30/rank-since', { date: ago(20) })).status, 200)
+  n = (await next(leo)).list[0]; assert.equal(n.ready, true); assert.equal(n.known, true); assert.equal(n.checks[0].value, 120, 'the hours of before do not count')
+  assert.equal((await boss.req('GET', w + '/ready')).data[0].next[0].ready, true); assert.deepEqual((await mia.req('GET', w + '/ready')).data, [], 'only ranks below your own')
+  // A quota not met last week, and then excused.
+  const q = (await boss.req('POST', w + '/quotas', { name: 'Hours', metric: 'minutes', target: 6000, period: 'week', roles: [] })); assert.equal(q.status, 200)
+  assert.equal(by((await next(boss)).list[0]).quotas, false)
+  run("INSERT INTO notices(id,wid,user_id,start,end,reason,status,at) VALUES('off',?,30,?,?,'','approved',1)", w.slice(3), ago(14), ago(0)); assert.equal(by((await next(boss)).list[0]).quotas, true, 'time off excuses it'); run("DELETE FROM notices WHERE id='off'")
+  run("UPDATE workspaces SET promotion=json_set(promotion,'$.3.quotas',0)")
+  // Sanctions: it shows, but not to someone who isn't told about them.
+  await mia.req('POST', w + '/staff/30/sanctions', { type: 'warning', reason: 'Late' }); assert.equal(by((await next(leo)).list[0]).clean, false)
+  run("UPDATE workspaces SET discipline=?", JSON.stringify({ types: [], limit: 3, show: false })); assert.equal('clean' in by((await next(leo)).list[0]), false); run("UPDATE workspaces SET discipline=''")
+  // Strict: nobody but the owner gets around it.
+  run('UPDATE workspaces SET promotion=?', JSON.stringify({ 2: { ...need, from: ['1'], quotas: 0 } })); run('UPDATE members SET roles=? WHERE user_id=30', '["1"]'); USERS[30].role = 1
+  await boss.req('PUT', w + '/roles', { perms: { 1: ['access'] } })
+  const ask = (b: Browser) => b.req('POST', w + '/staff/30/proposals', { roleId: '2', reason: 'x' }), no = await ask(mia); assert.equal(no.status, 409); assert.match(no.data.error, /does not meet the requirements/)
+  run("UPDATE workspaces SET dialogs='{}'"); assert.deepEqual((await ask(boss)).data, { ok: true })
+  const p = (await boss.req('GET', w + '/proposals')).data[0]; assert.equal(p.checks.length, 3); assert.equal((await boss.req('GET', w + '/ready')).data.find((x: any) => x.person.id === 30).asked, '2')
+  // Approving it starts the count again, and keeps what was met that day.
+  assert.equal((await boss.req('POST', w + '/proposals/' + p.id, { status: 'approved' })).status, 200)
+  assert.equal((await boss.req('GET', w + '/proposals')).data[0].checks.length, 3)
+  const since = get('SELECT * FROM rank_since WHERE user_id=30')!; assert.equal(since.role_id, '2'); assert.ok(Date.now() - since.at < 5000); assert.equal(since.sure, 1)
+  USERS[30].role = 2; await boss.req('PUT', w + '/roles', { perms: { 1: [] } }); run("UPDATE workspaces SET promotion='{}'"); run('DELETE FROM sanctions'); run('DELETE FROM proposals'); run('DELETE FROM quotas'); run("DELETE FROM activity WHERE id LIKE 'play%'")
 })

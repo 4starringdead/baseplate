@@ -80,12 +80,12 @@ export const OnlineCtx = createContext<Here[]>([])
 type Listener = { topics: string[]; load: () => void }
 const listeners = new Set<Listener>()
 const LINKS: Record<string, string[]> = {
-  activity: ['tracker', 'widget', 'activity', 'quotas', 'leaderboard', 'stat', 'staff'], sessions: ['widget', 'sessions', 'quotas', 'stat', 'staff'], quotas: ['widget', 'quotas', 'staff'], notices: ['widget', 'notices', 'quotas', 'stat', 'staff'], proposals: ['proposals', 'staff', 'people', 'widget'], sanctions: ['sanctions', 'staff', 'widget'], staff: ['proposals', 'sanctions', 'widget', 'staff', 'people', 'leaderboard', 'stat'], log: ['widget', 'staff'],
-  roles: ['widget', 'staff', 'people', 'stat', 'forms'], teams: ['widget', 'staff', 'people', 'permissions', 'forms'], access: ['widget', 'staff', 'people', 'permissions'], 'profile-fields': ['widget', 'staff'], sync: ['widget', 'staff', 'people', 'stat'],
+  activity: ['ready', 'tracker', 'widget', 'activity', 'quotas', 'leaderboard', 'stat', 'staff'], sessions: ['ready', 'widget', 'sessions', 'quotas', 'stat', 'staff'], quotas: ['ready', 'widget', 'quotas', 'staff'], notices: ['ready', 'widget', 'notices', 'quotas', 'stat', 'staff'], proposals: ['ready', 'proposals', 'staff', 'people', 'widget'], sanctions: ['ready', 'sanctions', 'staff', 'widget'], staff: ['ready', 'proposals', 'sanctions', 'widget', 'staff', 'people', 'leaderboard', 'stat'], log: ['widget', 'staff'],
+  roles: ['ready', 'widget', 'staff', 'people', 'stat', 'forms'], teams: ['widget', 'staff', 'people', 'permissions', 'forms'], access: ['widget', 'staff', 'people', 'permissions'], 'profile-fields': ['widget', 'staff'], promotion: ['ready', 'staff', 'proposals'], sync: ['ready', 'widget', 'staff', 'people', 'stat'],
   docs: ['docs', 'widget'], 'doc-folders': ['docs', 'doc-folders', 'widget'], forms: ['forms', 'widget'], submissions: ['submissions', 'forms', 'widget'], answers: ['answers', 'forms', 'widget'],
 }
 /** What the whole company depends on: menu, look, ranks... */
-export const STRUCTURE = ['', 'workspace', 'pages', 'nav', 'roles', 'teams', 'access', 'session-types', 'collections', 'media', 'design', 'profile-fields', 'storage', 'dialogs', 'discipline', '*']
+export const STRUCTURE = ['', 'workspace', 'pages', 'nav', 'roles', 'teams', 'access', 'session-types', 'collections', 'media', 'design', 'profile-fields', 'storage', 'dialogs', 'discipline', 'promotion', '*']
 const pathTopic = (path: string) => path.split(/[/?]/)[1]
 export const refreshTopic = (topic: string) => { const hit = LINKS[topic] ?? [topic]; for (const l of listeners) if (topic === '*' || l.topics.some((x) => hit.includes(x))) l.load() }
 export const refreshAll = () => refreshTopic('*')

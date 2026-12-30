@@ -138,10 +138,10 @@ export const TEMPLATES: SectionTemplate[] = [
     ],
   },
   {
-    id: 'discipline', name: 'Promotions and sanctions', icon: 'Gavel', description: 'Who is proposed for a new rank, and who has warnings',
+    id: 'discipline', name: 'Promotions and sanctions', icon: 'Gavel', description: 'Who is ready to go up, who is proposed for a new rank, and who has warnings',
     layouts: [
-      { name: 'Side by side', blocks: [...title('Promotions and sanctions', 'Decide together who goes up, and keep track of warnings.'), b('proposals', 0, 4, 12, 16, { view: 'pending', ...grow }), b('sanctions', 12, 4, 12, 16, { ...grow })] },
-      { name: 'One above the other', blocks: [...title('Promotions and sanctions', 'Decide together who goes up, and keep track of warnings.'), b('proposals', 0, 4, 24, 12, { view: 'all', ...grow }), b('sanctions', 0, 16, 24, 12, { ...grow })] },
+      { name: 'Side by side', blocks: [...title('Promotions and sanctions', 'Decide together who goes up, and keep track of warnings.'), b('ready', 0, 4, 12, 16, { close: true, ...grow }), b('proposals', 12, 4, 12, 8, { view: 'pending', ...grow }), b('sanctions', 12, 12, 12, 8, { ...grow })] },
+      { name: 'One above the other', blocks: [...title('Promotions and sanctions', 'Decide together who goes up, and keep track of warnings.'), b('ready', 0, 4, 24, 12, { close: true, ...grow }), b('proposals', 0, 16, 24, 12, { view: 'all', ...grow }), b('sanctions', 0, 28, 24, 12, { ...grow })] },
     ],
   },
   {
