@@ -81,7 +81,7 @@ export function demoPeople(ws: Hono<Env>) {
     tx(() => {
       run('INSERT INTO users(id,username,display_name,avatar) VALUES(?,?,?,?)', id, p.username, p.name, p.avatar)
       run('INSERT INTO members VALUES(?,?,?)', w.id, id, JSON.stringify([p.role])); run('INSERT INTO staff_seen(wid,user_id,at) VALUES(?,?,0)', w.id, id)
-      if (v.plays) for (let d = 0; d < 16; d++) if ((id * 7 + d * 5) % 4) { const s = now - d * DAY - ((id % 5) + 2) * HOUR; run('INSERT INTO activity(id,wid,user_id,start,end,job) VALUES(?,?,?,?,?,?)', newId(), w.id, id, s, s + (15 + ((id * 13 + d * 29) % 70)) * 60_000, 'demo') }
+      if (v.plays) for (let d = 0; d < 16; d++) if ((id * 7 + d * 5) % 4) { const s = now - d * DAY - ((id % 5) + 2) * HOUR; for (const table of ['activity', 'stays']) run(`INSERT INTO ${table}(id,wid,user_id,start,end,job) VALUES(?,?,?,?,?,?)`, newId(), w.id, id, s, s + (15 + ((id * 13 + d * 29) % 70)) * 60_000, 'demo') }
     })
     return c.json({ id })
   })
@@ -95,7 +95,7 @@ export function demoPeople(ws: Hono<Env>) {
     const id = one(c), wid = c.get('w').id
     if (id === 1) fail('The owner has to stay. You can change their name.')
     // What they wrote stays, as when someone leaves a real group.
-    tx(() => { for (const t of ['members', 'activity', 'staff_seen', 'person_info', 'person_rules', 'notices', 'sanctions', 'proposals']) run(`DELETE FROM ${t} WHERE wid=? AND user_id=?`, wid, id); run('DELETE FROM claims WHERE user_id=? AND session_id IN (SELECT id FROM sessions WHERE wid=?)', id, wid); run('DELETE FROM sessions WHERE host_id=? AND wid=? AND start>?', id, wid, Date.now()) })
+    tx(() => { for (const t of ['members', 'activity', 'stays', 'staff_seen', 'person_info', 'person_rules', 'notices', 'sanctions', 'proposals']) run(`DELETE FROM ${t} WHERE wid=? AND user_id=?`, wid, id); run('DELETE FROM claims WHERE user_id=? AND session_id IN (SELECT id FROM sessions WHERE wid=?)', id, wid); run('DELETE FROM sessions WHERE host_id=? AND wid=? AND start>?', id, wid, Date.now()) })
     return c.json({ ok: true })
   })
 }

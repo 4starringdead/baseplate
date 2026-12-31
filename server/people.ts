@@ -7,7 +7,8 @@ import { all, DEMO, get, run } from './db.ts'
 import { color, date, fail, fields, ids, int, list, oneOf, record, safeUrl, str } from './input.ts'
 import { changed } from './live.ts'
 import * as roblox from './roblox.ts'
-import type { Plays } from '../shared/plays.ts'
+import type { Stays } from '../shared/stays.ts'
+import { afkOf, GAP } from './tracker.ts'
 import { localDay, period, validTimezone } from './time.ts'
 import { allowed, audit, can, need, secrets, staff, type Ctx, type Env } from './workspace.ts'
 
@@ -43,7 +44,7 @@ async function askJoined(w: Workspace, id: number) {
   changed(w.id, 'staff')
 }
 
-export type QuotaRow = { people: { person: { id: number } }[] }
+export type QuotaRow = { id: string; name: string; metric: string; target: number; endsAt: number; people: { person: { id: number }; value: number | null }[] }
 export function peopleRoutes(ws: Hono<Env>, tools: {
   minutes: (wid: string, from: number, to: number) => Map<number, number>
   quotas: (w: Workspace, people: Member[], c?: Ctx) => QuotaRow[]
@@ -86,14 +87,21 @@ export function peopleRoutes(ws: Hono<Env>, tools: {
     })
   })
 
-  /** Every time they played: when, where and for how long. A page of fifty at a time. */
-  ws.get('/staff/:id/plays', (c) => {
-    const w = c.get('w'), p = find(c), span = oneOf(c.req.query('span') ?? 'month', ['week', 'month', 'all'] as const, 'Period'), from = span === 'all' ? 0 : period(w.timezone, span)[0], game = c.req.query('game'), [at, last] = (c.req.query('before') ?? '').split('_')
+  /** Every time they were in the game: when they came in, when they left and how much of it counts. Fifty at a time. */
+  ws.get('/staff/:id/stays', (c) => {
+    const w = c.get('w'), p = find(c), now = Date.now(), span = oneOf(c.req.query('span') ?? 'week', ['week', 'month', 'all'] as const, 'Period'), from = span === 'all' ? 0 : period(w.timezone, span)[0], [at, last] = (c.req.query('before') ?? '').split('_')
     if (!self(c, p) && !leads(c, p)) need(c, 'activity.all')
-    const games = all(`SELECT a.place, COALESCE(g.name,'') name, SUM(a.end-MAX(a.start,?3)) ms, COUNT(*) visits, MAX(a.end) last, MAX(a.end-a.start) longest FROM activity a LEFT JOIN games g ON g.wid=a.wid AND g.place=a.place WHERE a.wid=?1 AND a.user_id=?2 AND a.end>?3 AND a.job<>'manual' GROUP BY a.place ORDER BY ms DESC`, w.id, p.id, from), one = game === undefined ? games : games.filter((g) => g.place === game)
-    const byHand = game === undefined ? get("SELECT SUM(end-MAX(start,?3)) ms FROM activity WHERE wid=?1 AND user_id=?2 AND end>?3 AND job='manual'", w.id, p.id, from)?.ms ?? 0 : 0
-    const list = all(`SELECT a.id, a.start, a.end, a.job, a.note, a.extra, a.place, COALESCE(g.name,'') game, u.display_name author FROM activity a LEFT JOIN games g ON g.wid=a.wid AND g.place=a.place LEFT JOIN users u ON u.id=a.author_id WHERE a.wid=?1 AND a.user_id=?2 AND a.end>?3 AND (?4=0 OR (a.place=?5 AND a.job<>'manual')) AND (?6=0 OR a.start<?6 OR (a.start=?6 AND a.id<?7)) ORDER BY a.start DESC, a.id DESC LIMIT 51`, w.id, p.id, from, +(game !== undefined), game ?? '', Number(at) || 0, last ?? ''), page = list.slice(0, 50), end = page.at(-1)
-    return c.json({ minutes: Math.floor((one.reduce((n, g) => n + g.ms, 0) + byHand) / 60000), visits: one.reduce((n, g) => n + g.visits, 0), longest: Math.floor(Math.max(0, ...one.map((g) => g.longest)) / 60000), games: games.map((g) => ({ place: g.place, name: g.name, minutes: Math.floor(g.ms / 60000), visits: g.visits, last: g.last })), list: page.map((r) => ({ ...r, extra: JSON.parse(r.extra) })), next: list.length > 50 ? `${end.start}_${end.id}` : '' } satisfies Plays)
+    const mins = (ms: number) => Math.floor((ms ?? 0) / 60000), total = get('SELECT SUM(end-MAX(start,?3)) ms, COUNT(*) n FROM stays WHERE wid=?1 AND user_id=?2 AND end>?3', w.id, p.id, from)!
+    const rows = all(`SELECT * FROM (
+      SELECT s.id, s.start, s.end, s.gone, 0 hand, '' note, '[]' extra, COALESCE(g.name,'') game, NULL author, (SELECT SUM(MIN(a.end,s.end)-MAX(a.start,s.start)) FROM activity a WHERE a.wid=s.wid AND a.user_id=s.user_id AND a.job=s.job AND a.start<s.end AND a.end>s.start) ms FROM stays s LEFT JOIN games g ON g.wid=s.wid AND g.place=s.place WHERE s.wid=?1 AND s.user_id=?2 AND s.end>?3
+      UNION ALL SELECT a.id, a.start, a.end, 1, 1, a.note, a.extra, '', u.display_name, a.end-a.start FROM activity a LEFT JOIN users u ON u.id=a.author_id WHERE a.wid=?1 AND a.user_id=?2 AND a.end>?3 AND a.job='manual'
+    ) WHERE ?4=0 OR start<?4 OR (start=?4 AND id<?5) ORDER BY start DESC, id DESC LIMIT 51`, w.id, p.id, from, Number(at) || 0, last ?? ''), page = rows.slice(0, 50), end = page.at(-1)
+    return c.json({
+      inGame: mins(total.ms), times: total.n, afk: afkOf(w.id), next: rows.length > 50 ? `${end.start}_${end.id}` : '',
+      counts: mins(get('SELECT SUM(end-MAX(start,?3)) ms FROM activity WHERE wid=?1 AND user_id=?2 AND end>?3', w.id, p.id, from)!.ms),
+      quotas: tools.quotas(w, [p], c).filter((q) => q.metric === 'minutes').map((q) => ({ id: q.id, name: q.name, target: q.target, endsAt: q.endsAt, value: q.people[0].value ?? 0 })),
+      list: page.map((r) => ({ id: r.id, start: r.start, end: r.end, live: !r.gone && r.end > now - GAP, counts: mins(r.ms), game: r.game, byHand: !!r.hand, note: r.note, author: r.author, extra: JSON.parse(r.extra) })),
+    } satisfies Stays)
   })
 
   /** Without permission to read notes, only the rank changes are shown. */

@@ -8,9 +8,9 @@ import { changed } from './live.ts'
 import { period } from './time.ts'
 import { audit, need, staff, type Env } from './workspace.ts'
 
-const GAP = 150_000 // A person missing for longer than this starts a new visit.
+export const GAP = 150_000 // A person missing for longer than this starts a new visit.
 const AFK = 5
-const afkOf = (wid: string): number => JSON.parse(get('SELECT tracking FROM workspaces WHERE id=?', wid)?.tracking ?? '{}').afk ?? AFK
+export const afkOf = (wid: string): number => JSON.parse(get('SELECT tracking FROM workspaces WHERE id=?', wid)?.tracking ?? '{}').afk ?? AFK
 /** The last call with a wrong key, so the owner finds out why nothing arrives. */
 const refused = new Map<string, number>()
 const seconds = (v: unknown, max: number) => Math.min(max, Math.max(0, Number(v) || 0)) * 1000
@@ -34,7 +34,11 @@ export function trackerIngest(api: Hono) {
     tx(() => {
       if (place) run('INSERT INTO games(wid,place,name,seen_at,tested_at) VALUES(?1,?2,?3,?4,?5) ON CONFLICT DO UPDATE SET name=excluded.name, seen_at=MAX(seen_at,excluded.seen_at), tested_at=COALESCE(excluded.tested_at,tested_at)', wid, place, str(String(v.name || place), 'Name', 100), v.studio === true ? 0 : now, v.studio === true ? now : null)
       for (const p of here) {
-        const until = now - p.ago, open = get('SELECT id, start, end FROM activity WHERE wid=? AND user_id=? AND job=? AND end>? ORDER BY end DESC LIMIT 1', wid, p.id, job, now - GAP - p.ago)
+        const until = now - p.ago, came = until - Math.min(p.here, GAP), stay = get('SELECT id FROM stays WHERE wid=? AND user_id=? AND job=? AND gone=0 AND end>? ORDER BY end DESC LIMIT 1', wid, p.id, job, now - GAP - p.ago)
+        // The whole time inside, whether they are doing something or not. What counts for quotas is in activity.
+        if (stay) run('UPDATE stays SET end=MAX(end,?), gone=? WHERE id=?', until, +(p.ago > 0), stay.id)
+        else run('INSERT INTO stays(id,wid,user_id,start,end,job,place,gone) VALUES(?,?,?,?,?,?,?,?)', newId(), wid, p.id, came, until, job, place, +(p.ago > 0))
+        const open = get('SELECT id, start, end FROM activity WHERE wid=? AND user_id=? AND job=? AND end>? ORDER BY end DESC LIMIT 1', wid, p.id, job, now - GAP - p.ago)
         if (afk && p.idle >= afk) {
           // Connected but not there: the visit ends when they last did something.
           const real = until - p.idle
@@ -44,7 +48,7 @@ export function trackerIngest(api: Hono) {
         }
         counted++
         if (open) run('UPDATE activity SET end=MAX(end,?) WHERE id=?', until, open.id)
-        else run('INSERT INTO activity(id,wid,user_id,start,end,job,place) VALUES(?,?,?,?,?,?,?)', newId(), wid, p.id, until - Math.min(p.here, GAP), until, job, place)
+        else run('INSERT INTO activity(id,wid,user_id,start,end,job,place) VALUES(?,?,?,?,?,?,?)', newId(), wid, p.id, came, until, job, place)
       }
     })
     if (here.length) changed(wid, 'activity')

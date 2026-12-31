@@ -157,6 +157,10 @@ CREATE TABLE cases(id TEXT PRIMARY KEY, wid TEXT NOT NULL REFERENCES workspaces(
 CREATE INDEX cases_range ON cases(wid, updated_at);
 CREATE TABLE case_posts(id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE, user_id INTEGER REFERENCES users(id), body TEXT NOT NULL, inside INTEGER NOT NULL DEFAULT 0, event TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
 CREATE INDEX case_posts_case ON case_posts(case_id, at);
+`, `
+CREATE TABLE stays(id TEXT PRIMARY KEY, wid TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id), job TEXT NOT NULL, place TEXT NOT NULL DEFAULT '', start INTEGER NOT NULL, end INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX stays_range ON stays(wid, user_id, end);
+INSERT INTO stays(id,wid,user_id,job,place,start,end) SELECT id,wid,user_id,job,place,start,end FROM activity WHERE job<>'manual';
 `]
 
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version

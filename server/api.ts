@@ -515,6 +515,12 @@ ws.post('/activity', async (c) => {
   audit(c, 'Added minutes', `${n}: ${people.map((p) => p.username).join(', ')}`)
   return c.json({ people: people.length })
 })
+/** One time in the game, with everything it counted. */
+ws.delete('/activity/stay/:id', (c) => {
+  need(c, 'activity.manage'); const w = c.get('w').id, s = get('SELECT * FROM stays WHERE id=? AND wid=?', c.req.param('id'), w)
+  if (s) { tx(() => { run('DELETE FROM activity WHERE wid=? AND user_id=? AND job=? AND start<? AND end>?', w, s.user_id, s.job, s.end, s.start); run('DELETE FROM stays WHERE id=?', s.id) }); audit(c, 'Removed a visit') }
+  return c.json({ ok: true })
+})
 ws.delete('/activity/:id', (c) => { need(c, 'activity.manage'); if (run('DELETE FROM activity WHERE id=? AND wid=?', c.req.param('id'), c.get('w').id).changes) audit(c, 'Removed a visit'); return c.json({ ok: true }) })
 
 const awayNow = (wid: string, iso: string) => new Set(all("SELECT user_id FROM notices WHERE wid=? AND status='approved' AND start<=? AND end>=?", wid, iso, iso).map((r) => r.user_id as number))

@@ -27,7 +27,7 @@ const TasksBlock = lazy(() => import('../Tasks.tsx').then((m) => ({ default: m.T
 const CasesBlock = lazy(() => import('../Cases.tsx').then((m) => ({ default: m.CasesBlock })))
 const SessionsBlock = lazy(() => import('../Sessions.tsx').then((m) => ({ default: m.SessionsBlock })))
 const ReportBlock = lazy(() => import('../Report.tsx').then((m) => ({ default: m.ReportBlock })))
-const PlaysBlock = lazy(() => import('../Plays.tsx').then((m) => ({ default: m.PlaysBlock })))
+const PlaysBlock = lazy(() => import('../Stays.tsx').then((m) => ({ default: m.PlaysBlock })))
 const TodayBlock = lazy(() => import('../Today.tsx').then((m) => ({ default: m.TodayBlock })))
 const CoursesBlock = lazy(() => import('../Training.tsx').then((m) => ({ default: m.CoursesBlock })))
 export type Group = (typeof GROUPS)[number]
@@ -65,7 +65,7 @@ export const SPECS: Record<BlockType, Spec> = {
   report: { label: 'Weekly report', icon: ClipboardCheck, group: 'Activity', view: ReportBlock, w: 12, h: 11, props: {}, controls: TITLE },
   cases: { label: 'Cases', icon: Inbox, group: 'Cases', view: CasesBlock, w: 12, h: 13, props: { scope: 'all' }, controls: [...TITLE, { key: 'scope', label: 'Shows', kind: 'choice', options: [['all', 'All I can see'], ['mine', 'Mine']] }] },
   today: { label: 'Your day', icon: Sun, group: 'For any section', view: TodayBlock, w: 9, h: 11, props: { limit: 6 }, controls: [...TITLE, LIMIT(20)] },
-  plays: { label: 'My games', icon: Gamepad2, group: 'Activity', view: PlaysBlock, w: 12, h: 15, props: { span: 'month' }, controls: [...TITLE, { key: 'span', label: 'From when', kind: 'choice', options: [['week', 'This week'], ['month', 'This month'], ['all', 'Always']] }] },
+  plays: { label: 'My time in the game', icon: Gamepad2, group: 'Activity', view: PlaysBlock, w: 12, h: 15, props: { span: 'week' }, controls: [...TITLE, { key: 'span', label: 'From when', kind: 'choice', options: [['week', 'This week'], ['month', 'This month'], ['all', 'Always']] }] },
   tasks: { label: 'Tasks', icon: ListChecks, group: 'Tasks and training', view: TasksBlock, w: 12, h: 13, props: { view: 'list', scope: 'mine' }, controls: [...TITLE, { key: 'view', label: 'View', kind: 'choice', options: [['list', 'List'], ['board', 'Board']] }, { key: 'scope', label: 'Open with', kind: 'choice', options: [['mine', 'Mine'], ['all', 'All I can see']] }] },
   courses: { label: 'Courses', icon: GraduationCap, group: 'Tasks and training', view: CoursesBlock, w: 24, h: 14, props: { show: 'all' }, controls: [...TITLE, { key: 'show', label: 'Show', kind: 'choice', options: [['all', 'All'], ['left', 'Only the ones left to do']] }] },
   sanctions: { label: 'Active sanctions', icon: Gavel, group: 'Staff', view: SanctionsBlock, w: 12, h: 12, props: {}, controls: TITLE },

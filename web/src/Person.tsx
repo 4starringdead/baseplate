@@ -3,7 +3,7 @@ import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { Link, Redirect } from 'wouter'
 import { ArrowUpRight, Building2, Cake, CalendarOff, Check, Clock, Crown, Gavel, Moon, Pencil, Plus, Shield, Sun, Trash2, TrendingUp, X } from 'lucide-react'
 import type { Came } from '../../shared/sessions.ts'
-import { PlayHistory } from './Plays.tsx'
+import { StayHistory } from './Stays.tsx'
 import { CAME_SAYS, CAME_TAG } from './Sessions.tsx'
 import { BUILT_IN, isBuiltIn, type ProfileField } from '../../shared/profile.ts'
 import type { Person } from '../../shared/types.ts'
@@ -148,7 +148,7 @@ function Activity({ p }: { p: Full }) {
       <div className="person-stack">
         <Card title={t('Last 12 weeks')}><figure className="chart"><figcaption>{t('{time} in total, {week} a week on average', { time: duration(total), week: duration(Math.round(total / 12)) })}</figcaption>
           <div className="bars" style={{ '--n': 12 } as React.CSSProperties}><span className="axis top">{duration(hours)}</span>{d.weeks.map((x, i) => <div key={x.from} className="bar" role="img" tabIndex={0} aria-label={`${t('Week of {date}', { date: isoDate(x.from) })}: ${duration(x.minutes)}`}><i style={{ height: `${(x.minutes / hours) * 100}%` }} /><span className="tip">{t('Week of {date}', { date: isoDate(x.from) })}<b>{duration(x.minutes)}</b></span>{(11 - i) % 2 === 0 && <em>{isoDate(x.from)}</em>}</div>)}</div></figure></Card>
-        <Card title={t('Games and history')}>{can('activity.manage') && !ws.me.viewing && <div style={{ marginBottom: 14 }}><Button small onClick={() => setAdd(true)}><Plus size={15} />{t('Add minutes')}</Button></div>}{add && <AddMinutes to={p} onClose={() => setAdd(false)} />}<PlayHistory id={p.id} /></Card>
+        <Card title={t('Time in the game')}>{can('activity.manage') && !ws.me.viewing && <div style={{ marginBottom: 14 }}><Button small onClick={() => setAdd(true)}><Plus size={15} />{t('Add minutes')}</Button></div>}{add && <AddMinutes to={p} onClose={() => setAdd(false)} />}<StayHistory id={p.id} /></Card>
       </div>
       <div className="person-stack">
         {d.quotas.length > 0 && <Card title={t('Quotas')}><div className="quotas">{d.quotas.map((q) => { const x = q.people[0]; return <section key={q.id}><div className="row between"><h3>{q.name}</h3>{x.value >= q.target && <span className="tag approved"><Check size={13} aria-hidden /> {t('Done')}</span>}</div><span className="meter" role="progressbar" aria-label={q.name} aria-valuenow={x.value} aria-valuemax={q.target}><i style={{ width: `${Math.min(100, (x.value / q.target) * 100)}%` }} /></span>{x.mark !== undefined && <MarkNote x={x} />}{x.canMark && !ws.me.viewing && <MarkControl q={q} x={x} />}<small>{x.away ? t('Away, not counted') : t('{done} of {target}', { done: amount(q.metric, x.value), target: amount(q.metric, q.target) })}</small></section> })}</div></Card>}

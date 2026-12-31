@@ -255,9 +255,9 @@ test('activity from the game joins pings into one visit and counts for quotas', 
   const { data: { key } } = await boss.req('POST', w + '/ingest-key'), send = (k: string) => new Browser().req('POST', '/ingest/' + w.slice(3), { job: 'j1', players: [30, 40, 999] }, { authorization: 'Bearer ' + k })
   assert.equal((await send('nope')).status, 401)
   assert.deepEqual((await send(key)).data, { counted: 1 })
-  run('UPDATE activity SET start=start-3600000')
+  run('UPDATE activity SET start=start-3600000'); run('UPDATE stays SET start=start-3600000')
   await send(key)
-  const me = (await leo.req('GET', w + '/staff/30/plays?span=all')).data
+  const me = (await leo.req('GET', w + '/staff/30/stays?span=all')).data
   assert.equal(me.list.length, 1)
   assert.ok(Math.round((me.list[0].end - me.list[0].start) / 60000) === 60)
   await mia.req('POST', w + '/quotas', { name: 'Play', metric: 'minutes', target: 30, period: 'month', roles: ['2'] })
@@ -266,19 +266,23 @@ test('activity from the game joins pings into one visit and counts for quotas', 
 })
 test('the game: people who are away stop counting, short visits count, and testing never does', async () => {
   const { data: { key } } = await boss.req('POST', w + '/ingest-key'), send = (players: object[], more = {}, k = key) => new Browser().req('POST', '/ingest/' + w.slice(3), { job: 'j2', place: '555', name: 'City', players, ...more }, { authorization: 'Bearer ' + k })
-  const last = async () => { const v = (await leo.req('GET', w + '/staff/30/plays?span=all')).data.list.find((x: any) => x.game === 'City'); return v && Math.round((v.end - v.start) / 60000) }
+  const last = async () => { const v = (await leo.req('GET', w + '/staff/30/stays?span=all')).data.list.find((x: any) => x.game === 'City'); return v?.counts }
   await send([{ id: 30, idle: 0, ago: 0, here: 60 }], { studio: true }); assert.equal(await last(), undefined)
   assert.ok((await boss.req('GET', w + '/tracker')).data.games[0].testedAt)
   assert.equal((await send([{ id: 30, idle: 2, ago: 0, here: 60 }])).data.counted, 1); assert.equal(await last(), 1, 'the first minute counts')
-  run("UPDATE activity SET start=start-1200000 WHERE job='j2'"); assert.equal(await last(), 21)
+  for (const x of ['activity', 'stays']) run(`UPDATE ${x} SET start=start-1200000 WHERE job='j2'`); assert.equal(await last(), 21)
   assert.equal((await send([{ id: 30, idle: 360, ago: 0, here: 60 }])).data.counted, 0); assert.equal(await last(), 15, 'the six minutes away are taken off')
   assert.equal((await send([{ id: 30, idle: 420, ago: 0, here: 60 }])).data.counted, 0); assert.equal(await last(), 15)
+  const whole = (await leo.req('GET', w + '/staff/30/stays?span=all')).data.list.find((x: any) => x.game === 'City'); assert.equal(Math.round((whole.end - whole.start) / 60000), 21, 'they were inside all that time'); assert.equal(whole.live, true)
   assert.equal((await boss.req('PUT', w + '/tracker', { afk: 0 })).status, 200)
   assert.equal((await send([{ id: 30, idle: 9999, ago: 20, here: 30 }])).data.counted, 1, 'it can be turned off')
   assert.equal((await mia.req('PUT', w + '/tracker', { afk: 3 })).status, 403)
   assert.equal((await send([], {}, 'old')).status, 401); assert.ok((await boss.req('GET', w + '/tracker')).data.refused)
   await send([]); assert.equal((await boss.req('GET', w + '/tracker')).data.refused, null)
-  run("DELETE FROM activity WHERE job='j2'")
+  // Whoever leaves and comes back starts another one, and going away in the middle does not split it.
+  const list = async () => (await leo.req('GET', w + '/staff/30/stays?span=all')).data.list.filter((x: any) => x.game === 'City'); assert.equal((await list()).length, 1); assert.equal((await list())[0].live, false, 'they left twenty seconds ago')
+  await send([{ id: 30, idle: 0, ago: 0, here: 5 }]); assert.equal((await list()).length, 2); assert.equal((await leo.req('DELETE', `${w}/activity/stay/${(await list())[0].id}`)).status, 403)
+  for (const x of await list()) assert.equal((await boss.req('DELETE', `${w}/activity/stay/${x.id}`)).status, 200); assert.equal((await list()).length, 0); assert.equal(get("SELECT COUNT(*) n FROM activity WHERE job='j2'")!.n, 0, 'and it stops counting')
 })
 test('the script comes with the address and the group filled in, and without the key', async () => {
   const { model } = await import('../server/tracker.ts'), file = model('https://dash.example/api/ingest/abc', '777')
@@ -359,7 +363,7 @@ test('minutes by hand, for several people at once', async () => {
   assert.equal((await add(leo, {})).status, 403)
   assert.equal((await add(boss, { userIds: [] })).status, 400); assert.equal((await add(boss, { userIds: [30, 999] })).status, 404, 'all or nobody')
   assert.equal((await add(boss, {})).data.people, 2)
-  const v = (await leo.req('GET', w + '/staff/30/plays?span=all')).data.list.find((x: any) => x.note === 'Event')
+  const v = (await leo.req('GET', w + '/staff/30/stays?span=all')).data.list.find((x: any) => x.note === 'Event')
   assert.equal(v.author, 'boss'); assert.equal(v.end - v.start, 45 * 60000)
   run("DELETE FROM activity WHERE note='Event'")
 })
@@ -951,18 +955,17 @@ test('cases: private, and anonymous for real', async () => {
   run("UPDATE roles SET perms=? WHERE wid=? AND id='3'", perms, wid); assert.equal((await send(boss)).status, 400, 'nobody else can attend to it'); assert.equal((await send(plain, { aboutId: 10 })).status, 400)
   assert.equal((await boss.req('DELETE', `${w}/cases/${a}`)).status, 200); assert.equal(get('SELECT COUNT(*) n FROM case_posts WHERE case_id=?', a)!.n, 0); run("UPDATE workspaces SET cases=''"); run('DELETE FROM cases'); wipe()
 })
-test('what someone played: every visit, by game and by period', async () => {
+test('time in the game: every stay, by period, a page at a time', async () => {
   wipe(); const wid = w.slice(3), lid = (await leo.req('GET', w)).data.me.id, now = Date.now(), M = 60_000, H = 60 * M, D = 24 * H
-  run('DELETE FROM activity'); run('DELETE FROM games'); run('INSERT INTO games(wid,place,name,seen_at) VALUES(?,?,?,?)', wid, '1', 'Hotel', now)
-  const put = (id: string, place: string, start: number, min: number, job = 'x') => run('INSERT INTO activity(id,wid,user_id,start,end,job,place) VALUES(?,?,?,?,?,?,?)', id, wid, lid, start, start + min * M, job, place)
-  for (let i = 0; i < 60; i++) put('p' + String(i).padStart(2, '0'), i % 3 ? '1' : '2', now - 40 * D - (i >> 1) * H, 10) // In pairs that start at the same moment.
-  put('hand', '', now - 41 * D, 90, 'manual')
-  const read = async (b: Browser, q = '') => (await b.req('GET', `${w}/staff/${lid}/plays?span=all${q}`)), one = (await read(leo)).data
-  assert.deepEqual(one.games.map((g: any) => [g.place, g.name, g.minutes, g.visits]), [['1', 'Hotel', 400, 40], ['2', '', 200, 20]]); assert.deepEqual([one.minutes, one.visits, one.longest, one.list.length], [690, 60, 10, 50])
-  const two = (await read(leo, '&before=' + one.next)).data; assert.equal(two.next, ''); assert.equal(new Set([...one.list, ...two.list].map((x: any) => x.id)).size, 61, 'nothing is lost or repeated between pages')
-  const hotel = (await read(leo, '&game=1')).data; assert.deepEqual([hotel.minutes, hotel.visits, hotel.games.length, hotel.list.every((x: any) => x.game === 'Hotel')], [400, 40, 2, true])
-  assert.equal((await leo.req('GET', `${w}/staff/${lid}/plays?span=week`)).data.visits, 0); assert.equal((await leo.req('GET', `${w}/staff/${lid}/plays?span=x`)).status, 400)
-  assert.equal((await leo.req('GET', `${w}/staff/10/plays`)).status, 403, 'only your own'); assert.equal((await boss.req('GET', `${w}/staff/${lid}/plays`)).status, 200); run('DELETE FROM activity'); run('DELETE FROM games')
+  run('DELETE FROM activity'); run('DELETE FROM stays')
+  // In pairs that start at the same moment: ten minutes inside, of which seven count.
+  for (let i = 0; i < 60; i++) { const s = now - 40 * D - (i >> 1) * H, id = 'p' + String(i).padStart(2, '0'); run('INSERT INTO stays(id,wid,user_id,start,end,job) VALUES(?,?,?,?,?,?)', id, wid, lid, s, s + 10 * M, id); run('INSERT INTO activity(id,wid,user_id,start,end,job) VALUES(?,?,?,?,?,?)', id, wid, lid, s, s + 7 * M, id) }
+  run("INSERT INTO activity(id,wid,user_id,start,end,job) VALUES('hand',?,?,?,?,'manual')", wid, lid, now - 41 * D, now - 41 * D + 90 * M)
+  const read = (b: Browser, q = 'span=all') => b.req('GET', `${w}/staff/${lid}/stays?${q}`), one = (await read(leo)).data
+  assert.deepEqual([one.inGame, one.counts, one.times, one.list.length, one.list[0].counts], [600, 510, 60, 50, 7])
+  const two = (await read(leo, 'span=all&before=' + one.next)).data; assert.equal(two.next, ''); assert.equal(new Set([...one.list, ...two.list].map((x: any) => x.id)).size, 61, 'nothing is lost or repeated between pages'); assert.equal([...one.list, ...two.list].filter((x: any) => x.byHand).length, 1)
+  assert.equal((await read(leo, 'span=week')).data.times, 0); assert.equal((await read(leo, 'span=x')).status, 400)
+  assert.equal((await leo.req('GET', `${w}/staff/10/stays`)).status, 403, 'only your own'); assert.equal((await read(boss)).status, 200); run('DELETE FROM activity'); run('DELETE FROM stays')
 })
 test('your day: only what concerns you', async () => {
   wipe(); run('DELETE FROM cases'); run('DELETE FROM notices'); const day = (n: number) => new Date(Date.now() + n * 86400_000).toISOString().slice(0, 10)
