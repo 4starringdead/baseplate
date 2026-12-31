@@ -45,9 +45,9 @@ export const TEMPLATES: SectionTemplate[] = [
         b('text', 1, 3, 20, 2, { text: 'Good to see you, {name}!', size: 36, weight: 700, heading: true }, { fill: 'none', text: 'on-accent' }),
         b('text', 1, 5, 16, 2, { text: '{company}', size: 17 }, { fill: 'none', text: 'on-accent' }),
         b('stat', 0, 8, 6, 4, { metric: 'members' }), b('stat', 6, 8, 6, 4, { metric: 'sessions' }), b('stat', 12, 8, 6, 4, { metric: 'away' }), b('stat', 18, 8, 6, 4, { metric: 'group' }),
-        b('wall', 0, 12, 15, 20, { limit: 5 }), b('next-session', 15, 12, 9, 9, { view: 'any' }), b('quotas', 15, 21, 9, 11, { scope: 'mine' }),
-        b('activity', 0, 32, 15, 10, { scope: 'mine' }), b('goal', 15, 32, 9, 10, { scope: 'all', period: 'week', target: 40 }),
-        b('online', 0, 42, 8, 9, {}), b('birthdays', 8, 42, 8, 9, { limit: 3 }), b('career', 16, 42, 8, 9, { limit: 3 }),
+        b('wall', 0, 12, 15, 23, { limit: 5 }), b('today', 15, 12, 9, 12, { limit: 4 }), b('quotas', 15, 24, 9, 11, { scope: 'mine' }),
+        b('activity', 0, 35, 15, 10, { scope: 'mine' }), b('goal', 15, 35, 9, 10, { scope: 'all', period: 'week', target: 40 }),
+        b('online', 0, 45, 8, 9, {}), b('birthdays', 8, 45, 8, 9, { limit: 3 }), b('career', 16, 45, 8, 9, { limit: 3 }),
       ] },
       { name: 'Numbers first', blocks: [
         b('text', 0, 0, 24, 2, { text: 'Hello, {name}', size: 34, weight: 700, heading: true }, { fill: 'none' }),

@@ -3,6 +3,7 @@ import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { Link, Redirect } from 'wouter'
 import { ArrowUpRight, Building2, Cake, CalendarOff, Check, Clock, Crown, Gavel, Moon, Pencil, Plus, Shield, Sun, Trash2, TrendingUp, X } from 'lucide-react'
 import type { Came } from '../../shared/sessions.ts'
+import { PlayHistory } from './Plays.tsx'
 import { CAME_SAYS, CAME_TAG } from './Sessions.tsx'
 import { BUILT_IN, isBuiltIn, type ProfileField } from '../../shared/profile.ts'
 import type { Person } from '../../shared/types.ts'
@@ -138,16 +139,16 @@ function ChangeRank({ p, onClose, onPropose }: { p: Full; onClose: () => void; o
 
 // ---------- Activity ----------
 type Visit = { id: string; start: number; end: number; job: string; note: string; game: string | null; author: string | null; extra?: Extra[] }
-type Work = { weeks: { from: string; minutes: number }[]; visits: Visit[]; sessions: { id: string; title: string; typeId: string; start: number; hosts: boolean; slot: string; state: Came }[]; quotas: { id: string; name: string; metric: string; unit: string; target: number; endsAt: number; people: QuotaPerson[] }[] }
+type Work = { weeks: { from: string; minutes: number }[]; sessions: { id: string; title: string; typeId: string; start: number; hosts: boolean; slot: string; state: Came }[]; quotas: { id: string; name: string; metric: string; unit: string; target: number; endsAt: number; people: QuotaPerson[] }[] }
 function Activity({ p }: { p: Full }) {
-  const { ws, can, send } = useWs(), data = useData<Work>(`/staff/${p.id}/activity`), [all, setAll] = useState(false), [add, setAdd] = useState(false)
+  const { ws, can, send } = useWs(), data = useData<Work>(`/staff/${p.id}/activity`), [add, setAdd] = useState(false)
   return <Load from={data}>{(d) => {
     const top = Math.max(60, ...d.weeks.map((x) => x.minutes)), hours = Math.ceil(top / 60) * 60, total = d.weeks.reduce((a, x) => a + x.minutes, 0), amount = (metric: string, n: number) => (metric === 'minutes' ? duration(n) : number(n))
     return <div className="person-two">
       <div className="person-stack">
         <Card title={t('Last 12 weeks')}><figure className="chart"><figcaption>{t('{time} in total, {week} a week on average', { time: duration(total), week: duration(Math.round(total / 12)) })}</figcaption>
           <div className="bars" style={{ '--n': 12 } as React.CSSProperties}><span className="axis top">{duration(hours)}</span>{d.weeks.map((x, i) => <div key={x.from} className="bar" role="img" tabIndex={0} aria-label={`${t('Week of {date}', { date: isoDate(x.from) })}: ${duration(x.minutes)}`}><i style={{ height: `${(x.minutes / hours) * 100}%` }} /><span className="tip">{t('Week of {date}', { date: isoDate(x.from) })}<b>{duration(x.minutes)}</b></span>{(11 - i) % 2 === 0 && <em>{isoDate(x.from)}</em>}</div>)}</div></figure></Card>
-        <Card title={t('Visits')}>{can('activity.manage') && !ws.me.viewing && <div><Button small onClick={() => setAdd(true)}><Plus size={15} />{t('Add minutes')}</Button></div>}{add && <AddMinutes to={p} onClose={() => setAdd(false)} />}{d.visits.length ? <><ul className="log">{(all ? d.visits : d.visits.slice(0, 8)).map((v) => <li key={v.id}><div>{shortDate(v.start)}{v.job !== 'manual' && <small>{clock(v.start)} – {clock(v.end)}{v.game && `, ${v.game}`}</small>}{v.job === 'manual' && <small>{[v.note, v.author ? t('Added by {name}', { name: v.author }) : t('Added by hand')].filter(Boolean).join('. ')}</small>}<Extras x={v.extra} /></div><b>{duration(Math.floor((v.end - v.start) / 60000))}</b>{can('activity.manage') && <IconButton label={t('Remove')} onClick={() => send(`/activity/${v.id}`, 'DELETE').then(refreshAll, (e) => toast(e.message, true))}><Trash2 size={16} /></IconButton>}</li>)}</ul>{!all && d.visits.length > 8 && <Button small onClick={() => setAll(true)}>{t('Show all')}</Button>}</> : <p className="muted">{t('No visits yet.')}</p>}</Card>
+        <Card title={t('Games and history')}>{can('activity.manage') && !ws.me.viewing && <div style={{ marginBottom: 14 }}><Button small onClick={() => setAdd(true)}><Plus size={15} />{t('Add minutes')}</Button></div>}{add && <AddMinutes to={p} onClose={() => setAdd(false)} />}<PlayHistory id={p.id} /></Card>
       </div>
       <div className="person-stack">
         {d.quotas.length > 0 && <Card title={t('Quotas')}><div className="quotas">{d.quotas.map((q) => { const x = q.people[0]; return <section key={q.id}><div className="row between"><h3>{q.name}</h3>{x.value >= q.target && <span className="tag approved"><Check size={13} aria-hidden /> {t('Done')}</span>}</div><span className="meter" role="progressbar" aria-label={q.name} aria-valuenow={x.value} aria-valuemax={q.target}><i style={{ width: `${Math.min(100, (x.value / q.target) * 100)}%` }} /></span>{x.mark !== undefined && <MarkNote x={x} />}{x.canMark && !ws.me.viewing && <MarkControl q={q} x={x} />}<small>{x.away ? t('Away, not counted') : t('{done} of {target}', { done: amount(q.metric, x.value), target: amount(q.metric, q.target) })}</small></section> })}</div></Card>}

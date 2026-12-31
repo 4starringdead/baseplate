@@ -1,6 +1,6 @@
 // The catalog of blocks. To add one: write its component, describe it here and add its name to BLOCK_TYPES in shared/types.ts.
-import { Inbox, ClipboardCheck, AlarmClock, BadgeCheck, Building2, GraduationCap, ListChecks, Cake, CalendarRange, ChartNoAxesColumn, ChartPie, CircleCheckBig, Clock, FileClock, Flame, Gavel, Goal, Globe, Hourglass, Link2, ListOrdered, Medal, Megaphone, Network, NotebookText, PenLine, Pin, Signature, TrendingUp, UserPlus, UsersRound, Vote, ClipboardList, ClipboardPen, ChartColumn, CalendarDays, CalendarOff, FileText, Hash, Image, LayoutList, MessageSquareText, MousePointerClick, Play, Radio, Shapes, Star, Target, Trophy, Type, Users, type LucideIcon } from 'lucide-react'
-import type { ComponentType } from 'react'
+import { Gamepad2, Sun, Inbox, ClipboardCheck, AlarmClock, BadgeCheck, Building2, GraduationCap, ListChecks, Cake, CalendarRange, ChartNoAxesColumn, ChartPie, CircleCheckBig, Clock, FileClock, Flame, Gavel, Goal, Globe, Hourglass, Link2, ListOrdered, Medal, Megaphone, Network, NotebookText, PenLine, Pin, Signature, TrendingUp, UserPlus, UsersRound, Vote, ClipboardList, ClipboardPen, ChartColumn, CalendarDays, CalendarOff, FileText, Hash, Image, LayoutList, MessageSquareText, MousePointerClick, Play, Radio, Shapes, Star, Target, Trophy, Type, Users, type LucideIcon } from 'lucide-react'
+import { lazy, type ComponentType } from 'react'
 import type { Block, BlockType } from '../../../shared/types.ts'
 import { ActivityBlock, LeaderboardBlock, OnlineBlock, StaffBlock, StatBlock, WallBlock } from './team.tsx'
 import { ButtonBlock, IconBlock, ImageBlock, ShapeBlock, TextBlock, VideoBlock } from './design.tsx'
@@ -10,14 +10,9 @@ import { FormBlock, FormsBlock } from './forms.tsx'
 import type { BlockProps } from './kit.tsx'
 import { AnswersBlock, BirthdaysBlock, CalendarBlock, CalloutBlock, CareerBlock, ClockBlock, CountdownBlock, GoalBlock, GroupsBlock, HeatmapBlock, HostsBlock, HoursBlock, LinksBlock, ListChartBlock, NewcomersBlock, NextSessionBlock, OrgBlock, PinnedBlock, PollBlock, QuotaDoneBlock, RanksBlock, RichBlock, SignaturesBlock, SpotlightBlock, TimesBlock, TopEntriesBlock, ToSignBlock } from './widgets.tsx'
 import { DepartmentsBlock } from '../Departments.tsx'
-import { ReportBlock } from '../Report.tsx'
-import { TasksBlock } from '../Tasks.tsx'
-import { CoursesBlock } from '../Training.tsx'
 import { ReadyBlock } from '../Promotion.tsx'
 import { ProposalsBlock, SanctionsBlock } from '../Discipline.tsx'
 import { NoticesBlock, QuotasBlock } from './work.tsx'
-import { SessionsBlock } from '../Sessions.tsx'
-import { CasesBlock } from '../Cases.tsx'
 
 /** Controls shown in the inspector. Labels are English source text and get translated when shown. */
 export type Control =
@@ -27,6 +22,14 @@ export type Control =
 
 /** Blocks are grouped by the section they are most useful in. */
 export const GROUPS = ['Design', 'For any section', 'Wall', 'Activity', 'Sessions', 'Time off', 'Staff', 'Tasks and training', 'Cases', 'Docs and policies', 'Forms', 'Custom lists'] as const
+// The big ones are downloaded when a section has them.
+const TasksBlock = lazy(() => import('../Tasks.tsx').then((m) => ({ default: m.TasksBlock })))
+const CasesBlock = lazy(() => import('../Cases.tsx').then((m) => ({ default: m.CasesBlock })))
+const SessionsBlock = lazy(() => import('../Sessions.tsx').then((m) => ({ default: m.SessionsBlock })))
+const ReportBlock = lazy(() => import('../Report.tsx').then((m) => ({ default: m.ReportBlock })))
+const PlaysBlock = lazy(() => import('../Plays.tsx').then((m) => ({ default: m.PlaysBlock })))
+const TodayBlock = lazy(() => import('../Today.tsx').then((m) => ({ default: m.TodayBlock })))
+const CoursesBlock = lazy(() => import('../Training.tsx').then((m) => ({ default: m.CoursesBlock })))
 export type Group = (typeof GROUPS)[number]
 /** The group that goes first while editing each kind of section. */
 export const HOME_GROUP: Record<string, Group> = { wall: 'Wall', activity: 'Activity', quotas: 'Activity', notices: 'Time off', sessions: 'Sessions', applications: 'Forms', staff: 'Staff', discipline: 'Staff', tasks: 'Tasks and training', training: 'Tasks and training', cases: 'Cases', docs: 'Docs and policies', policies: 'Docs and policies', alliances: 'Custom lists', recommendations: 'Custom lists', custom: 'Custom lists' }
@@ -61,6 +64,8 @@ export const SPECS: Record<BlockType, Spec> = {
   departments: { label: 'Departments', icon: Building2, group: 'Staff', view: DepartmentsBlock, w: 24, h: 12, props: { scope: 'all' }, controls: [...TITLE, { key: 'scope', label: 'Show', kind: 'choice', options: [['all', 'All'], ['mine', 'Mine']] }] },
   report: { label: 'Weekly report', icon: ClipboardCheck, group: 'Activity', view: ReportBlock, w: 12, h: 11, props: {}, controls: TITLE },
   cases: { label: 'Cases', icon: Inbox, group: 'Cases', view: CasesBlock, w: 12, h: 13, props: { scope: 'all' }, controls: [...TITLE, { key: 'scope', label: 'Shows', kind: 'choice', options: [['all', 'All I can see'], ['mine', 'Mine']] }] },
+  today: { label: 'Your day', icon: Sun, group: 'For any section', view: TodayBlock, w: 9, h: 11, props: { limit: 6 }, controls: [...TITLE, LIMIT(20)] },
+  plays: { label: 'My games', icon: Gamepad2, group: 'Activity', view: PlaysBlock, w: 12, h: 15, props: { span: 'month' }, controls: [...TITLE, { key: 'span', label: 'From when', kind: 'choice', options: [['week', 'This week'], ['month', 'This month'], ['all', 'Always']] }] },
   tasks: { label: 'Tasks', icon: ListChecks, group: 'Tasks and training', view: TasksBlock, w: 12, h: 13, props: { view: 'list', scope: 'mine' }, controls: [...TITLE, { key: 'view', label: 'View', kind: 'choice', options: [['list', 'List'], ['board', 'Board']] }, { key: 'scope', label: 'Open with', kind: 'choice', options: [['mine', 'Mine'], ['all', 'All I can see']] }] },
   courses: { label: 'Courses', icon: GraduationCap, group: 'Tasks and training', view: CoursesBlock, w: 24, h: 14, props: { show: 'all' }, controls: [...TITLE, { key: 'show', label: 'Show', kind: 'choice', options: [['all', 'All'], ['left', 'Only the ones left to do']] }] },
   sanctions: { label: 'Active sanctions', icon: Gavel, group: 'Staff', view: SanctionsBlock, w: 12, h: 12, props: {}, controls: TITLE },

@@ -18,6 +18,7 @@ import { reportRoutes } from './report.ts'
 import { demo, demoPeople } from './company.ts'
 import { caseRoutes } from './cases.ts'
 import { ATTENDED, sessionRoutes } from './sessions.ts'
+import { todayRoutes } from './today.ts'
 import { taskRoutes } from './tasks.ts'
 import { peopleRoutes } from './people.ts'
 import { canPropose, canSanction, disciplineRoutes } from './discipline.ts'
@@ -719,15 +720,19 @@ ws.post('/collections/:id/records/:rid/vote', (c) => {
 
 // ---------- Numbers ----------
 ws.get('/stat/:metric', (c) => {
-  const w = c.get('w'), [from, to] = period(w.timezone, 'week')
+  const w = c.get('w'), now = Date.now(), [from, to] = period(w.timezone, 'week')
   const sum = (a: number, b: number) => [...minutes(w.id, a, b).values()].reduce((x, y) => x + y, 0)
   const count = (a: number, b: number) => get('SELECT COUNT(*) n FROM sessions WHERE wid=? AND start>=? AND start<?', w.id, a, b)!.n as number
-  const [pf, pt] = period(w.timezone, 'week', Date.now(), -1)
+  /** The last eight weeks, this one included. `before` is last week until this same moment, so half a week is never compared with a whole one. */
+  const weeks = (f: (a: number, b: number) => number, whole = false) => {
+    const past = Array.from({ length: 7 }, (_, i) => period(w.timezone, 'week', now, i - 7)), [pf, pt] = past[6]
+    return { value: f(from, to), before: f(pf, whole ? pt : pf + now - from), trend: [...past.map(([a, b]) => f(a, b)), f(from, to)] }
+  }
   switch (c.req.param('metric')) {
     case 'members': return c.json({ value: staff(w.id).length })
     case 'group': return c.json({ value: readRoles(w.id).reduce((a, r) => a + r.memberCount, 0) })
-    case 'minutes': need(c, 'activity.all'); return c.json({ value: sum(from, to), before: sum(pf, pt) })
-    case 'sessions': return c.json({ value: count(from, to), before: count(pf, pt) })
+    case 'minutes': need(c, 'activity.all'); return c.json(weeks(sum))
+    case 'sessions': return c.json(weeks(count, true))
     case 'away': return c.json({ value: awayNow(w.id, localDay(w.timezone).iso).size })
     case 'pending': need(c, 'notices.manage'); return c.json({ value: get("SELECT COUNT(*) n FROM notices WHERE wid=? AND status='pending'", w.id)!.n })
     default: return fail('That number does not exist.', 404)
@@ -755,6 +760,7 @@ ws.get('/search', (c) => {
 peopleRoutes(ws, { minutes, canRank, quotas: (w, people, c) => progress(w, people, c).filter((q) => q.people.length), more: (c, p) => { const see = can(c, 'staff.sanction') || can(c, 'staff.notes'), mine = p.id === c.get('me').id; return { leads: leads(c, p), canAssign: mayAssign(c, p), canSanction: canSanction(c, p), canPropose: canPropose(c, p), sanctions: see || (mine && c.get('w').discipline.show), suspended: see ? p.suspended : 0 } } })
 reportRoutes(ws, { minutes, progress })
 automationRoutes(ws, { progress, send: async (path, init) => api.request(path, init) })
+todayRoutes(ws, async (c, path) => { const r = await api.request(`/w/${c.get('w').id}${path}`, { headers: c.req.raw.headers }); return r.ok ? r.json() : null })
 widgetRoutes(ws, { minutes, quotas: progress })
 liveRoutes(ws)
 designRoutes(ws, freeSlug)

@@ -10,7 +10,7 @@ export function setViewAs(x: string) { viewAs = x; try { if (x) sessionStorage.v
 
 /** This browser's stream, so the server doesn't echo our own changes back. */
 let clientId = ''
-export type Here = { id: number; at: string }
+export type Here = { id: number; at: string; displayName: string; avatar: string }
 /** Listens for what other people change. Reconnects on its own and sleeps while the tab is hidden. */
 export function connect(wid: string, on: { change: (topic: string) => void; online: (x: Here[]) => void; notify: () => void }) {
   let source: EventSource | null = null, sleep = 0, missed = false
@@ -74,6 +74,8 @@ export type FormContext = { name: string; data?: FormData_; reload: () => Promis
 export const FormCtx = createContext<FormContext | null>(null)
 
 /** Everyone connected right now. */
+/** Opens something from anywhere: a session, a task, a document… */
+export const OpenCtx = createContext<(kind: string, id: string) => void>(() => {})
 export const OnlineCtx = createContext<Here[]>([])
 
 // Lists on screen listen to the topics that can change them.
@@ -87,7 +89,7 @@ const LINKS: Record<string, string[]> = {
 /** What the whole company depends on: menu, look, ranks... */
 export const STRUCTURE = ['', 'workspace', 'pages', 'nav', 'roles', 'teams', 'access', 'departments', 'session-types', 'collections', 'media', 'design', 'profile-fields', 'storage', 'dialogs', 'discipline', 'promotion', '*']
 const pathTopic = (path: string) => path.split(/[/?]/)[1]
-export const refreshTopic = (topic: string) => { const hit = LINKS[topic] ?? [topic]; for (const l of listeners) if (topic === '*' || l.topics.some((x) => hit.includes(x))) l.load() }
+export const refreshTopic = (topic: string) => { const hit = LINKS[topic] ?? [topic]; for (const l of listeners) if (topic === '*' || l.topics.some((x) => hit.includes(x) || (x === 'today' && !['activity', 'notifications', 'online', 'log'].includes(topic)))) l.load() }
 export const refreshAll = () => refreshTopic('*')
 
 // The last answer of each list, so going back to a section shows it at once while it is checked again.

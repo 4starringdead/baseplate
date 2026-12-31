@@ -12,7 +12,7 @@ export const BLOCK_TYPES = [
   'text', 'image', 'shape', 'button', 'wall', 'sessions', 'quotas', 'activity',
   'leaderboard', 'notices', 'staff', 'docs', 'collection', 'stat', 'icon', 'video', 'form', 'forms', 'online',
   'rich', 'callout', 'countdown', 'clock', 'links', 'poll', 'pinned', 'heatmap', 'goal', 'hours', 'groups', 'quota-done', 'next-session', 'hosts', 'calendar',
-  'birthdays', 'newcomers', 'org', 'ranks', 'spotlight', 'times', 'career', 'to-sign', 'signatures', 'answers', 'list-chart', 'top-entries', 'proposals', 'sanctions', 'ready', 'tasks', 'courses', 'departments', 'report', 'cases',
+  'birthdays', 'newcomers', 'org', 'ranks', 'spotlight', 'times', 'career', 'to-sign', 'signatures', 'answers', 'list-chart', 'top-entries', 'proposals', 'sanctions', 'ready', 'tasks', 'courses', 'departments', 'report', 'cases', 'today', 'plays',
 ] as const
 export type BlockType = (typeof BLOCK_TYPES)[number]
 /** Blocks that show one of the company's lists. */
@@ -76,7 +76,7 @@ export type Page = {
 }
 
 /** Background and width of one section. Empty values follow the general look. */
-export type PageLook = { color?: string; image?: string; fit?: 'cover' | 'tile'; dim?: number; width?: number }
+export type PageLook = { color?: string; image?: string; fit?: 'cover' | 'tile'; dim?: number; width?: number; /** Keeps the exact heights of the canvas, even if blocks have room to spare. */ exact?: boolean }
 
 export type Theme = {
   accent: string

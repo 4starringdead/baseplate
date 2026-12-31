@@ -93,9 +93,10 @@ export function StatBlock({ block }: BlockProps) {
   const { can } = useWs()
   const m: string = block.props.metric ?? 'members'
   const blocked = (m === 'minutes' && !can('activity.all')) || (m === 'pending' && !can('notices.manage'))
-  const data = useData<{ value: number; before?: number }>(blocked ? null : `/stat/${m}`, samples.stat())
-  const show = (n: number) => (m === 'minutes' ? duration(n) : number(n))
-  return <div className="stat-in"><span>{block.props.title || t(STATS[m])}</span><div className="row"><b>{data.data ? show(data.data.value) : '–'}</b>{!!data.data?.before && <small>{t('Last week: {n}', { n: show(data.data.before) })}</small>}</div></div>
+  const data = useData<{ value: number; before?: number; trend?: number[] }>(blocked ? null : `/stat/${m}`, samples.stat()), d = data.data, up = d?.before ? Math.round(((d.value - d.before) / d.before) * 100) : 0
+  const show = (n: number) => (m === 'minutes' ? duration(n) : number(n)), most = Math.max(1, ...(d?.trend ?? []))
+  return <div className="stat-in"><span>{block.props.title || t(STATS[m])}</span><div className="row"><b>{d ? show(d.value) : '–'}</b>{!!d?.before && <small title={t('Last week: {n}', { n: show(d.before) })}>{up !== 0 && Math.abs(up) < 1000 ? <span className={up > 0 ? 'good' : ''}>{up > 0 ? '▲' : '▼'} {number(Math.abs(up))}%</span> : t('Last week: {n}', { n: show(d.before) })}</small>}</div>
+    {!!d?.trend?.some((n, i) => n && i < 7) && <svg className="spark" viewBox="0 0 78 26" role="img" aria-label={t('The last eight weeks')}>{d.trend.map((n, i) => <rect key={i} x={i * 10} y={26 - Math.max(2, (n / most) * 26)} width="7" height={Math.max(2, (n / most) * 26)} rx="1.5" className={i === 7 ? 'on' : ''} />)}</svg>}</div>
 }
 
 // ---------- Who is here ----------

@@ -6,6 +6,7 @@ import type { Person } from '../../shared/types.ts'
 import { useWs } from './api.ts'
 import { t } from './i18n.ts'
 import { Icon } from './icons.tsx'
+import type { New, useNew } from './PageBar.tsx'
 import { Avatar } from './ui.tsx'
 import type { FormRow } from './blocks/forms.tsx'
 
@@ -13,7 +14,7 @@ type Hit = { id: string; group: string; title: string; sub?: string; icon: React
 type Found = { people: (Person & { role: string })[]; docs: { id: string; kind: string; title: string; url: string }[]; posts: { id: string; text: string; who: string }[] }
 const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
-export function CommandPalette({ onClose, onPerson, onDoc }: { onClose: () => void; onPerson: (id: number) => void; onDoc: (id: string) => void }) {
+export function CommandPalette({ onClose, onPerson, onDoc, onNew, news }: { onNew: (kind: New) => void; news: ReturnType<typeof useNew>; onClose: () => void; onPerson: (id: number) => void; onDoc: (id: string) => void }) {
   const { ws, can, send } = useWs(), [, nav] = useLocation(), [q, setQ] = useState(''), [at, setAt] = useState(0), [found, setFound] = useState<Found>({ people: [], docs: [], posts: [] }), [forms, setForms] = useState<FormRow[]>([])
   const ref = useRef<HTMLDialogElement>(null), list = useRef<HTMLDivElement>(null), base = `/c/${ws.id}`
   useEffect(() => { ref.current?.showModal(); send<FormRow[]>('/forms').then(setForms, () => {}) }, [])
@@ -25,13 +26,13 @@ export function CommandPalette({ onClose, onPerson, onDoc }: { onClose: () => vo
   }, [q])
   const go = (path: string) => () => nav(path)
   const fixed = useMemo<Hit[]>(() => {
-    const wall = ws.pages.find((p) => p.template === 'wall') ?? ws.pages[0], here = ws.pages.find((p) => location.pathname === `${base}/${p.slug}`) ?? ws.pages[0]
+    const here = ws.pages.find((p) => location.pathname === `${base}/${p.slug}`) ?? ws.pages[0]
     return [
       ...ws.pages.filter((p) => !p.hidden).map((p) => ({ id: p.id, group: t('Sections'), title: p.name, icon: <Icon name={p.icon} size={18} />, go: go(`${base}/${p.slug}`) })),
       ...(here?.canEdit ? [{ id: 'edit', group: t('Actions'), title: t('Edit the canvas of {name}', { name: here.name }), icon: <Pencil size={18} />, go: go(`${base}/edit/${here.id}`) }] : []),
       ...(can('design') ? [{ id: 'menu', group: t('Actions'), title: t('Edit menu'), icon: <PanelLeft size={18} />, go: go(`${base}/menu-editor`) }] : []),
       ...(can('look') ? [{ id: 'look', group: t('Actions'), title: t('Change colors and fonts'), icon: <Paint size={18} />, go: go(`${base}/settings/look`) }] : []),
-      ...(can('wall.post') && wall ? [{ id: 'post', group: t('Actions'), title: t('Write a post'), icon: <MessageSquareText size={18} />, go: go(`${base}/${wall.slug}`) }] : []),
+      ...news.map(([kind, name, icon]) => ({ id: 'new-' + kind, group: t('Create'), title: name, icon, go: () => onNew(kind) })),
       ...(can('permissions') ? [{ id: 'perm', group: t('Actions'), title: t('Permissions'), icon: <Shield size={18} />, go: go(`${base}/settings/permissions`) }] : []),
       ...(can('activity.all') ? [{ id: 'report', group: t('Actions'), title: t('Weekly report'), icon: <ChartColumn size={18} />, go: go(`${base}/report`) }] : []),
       ...(can('automations') ? [{ id: 'automations', group: t('Actions'), title: t('Automations'), icon: <Zap size={18} />, go: go(`${base}/settings/automations`) }] : []),

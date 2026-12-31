@@ -1,22 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, Redirect, Route, Router, Switch, useLocation, type AroundNavHandler } from 'wouter'
-import { EyeOff, Lock, Menu, PanelLeft, Pencil, Search, Users } from 'lucide-react'
+import { Menu, Search } from 'lucide-react'
 import { DEFAULT_THEME } from '../../shared/types.ts'
-import { call, connect, forget, OnlineCtx, refreshTopic, setViewAs, STRUCTURE, useWs, viewAs, WsCtx, type Boot, type Here, type WsContext, type WsData } from './api.ts'
+import { call, connect, forget, OnlineCtx, OpenCtx, refreshAll, refreshTopic, setViewAs, STRUCTURE, useWs, viewAs, WsCtx, type Boot, type Here, type WsContext, type WsData } from './api.ts'
 import { Canvas, lookStyle } from './Canvas.tsx'
 import { loadLang, setLang, setWords, t } from './i18n.ts'
 import { Icon } from './icons.tsx'
-import { PageAudience, useAudience } from './Audience.tsx'
+import { CreateMenu, NewDialog, PageBar, useNew, type New } from './PageBar.tsx'
+import { PageAudience } from './Audience.tsx'
 import { Bell } from './Bell.tsx'
-import { TaskDialog } from './Tasks.tsx'
-import { CaseDialog } from './Cases.tsx'
-import { SessionDialog } from './Sessions.tsx'
-import { CourseDialog } from './Training.tsx'
 import { DocPage, openDoc } from './blocks/docs.tsx'
-import { ProposalsDialog } from './Discipline.tsx'
-import { ReportPage } from './Report.tsx'
-import { CommandPalette } from './Palette.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { SignIn } from './SignIn.tsx'
 import { applyTheme, darkQuery, loadFonts } from './theme.ts'
@@ -29,6 +23,13 @@ const Settings = lazy(() => import('./Settings.tsx').then((m) => ({ default: m.S
 const PersonPage = lazy(() => import('./Person.tsx').then((m) => ({ default: m.PersonPage })))
 const NewCompany = lazy(() => import('./Wizard.tsx').then((m) => ({ default: m.NewCompany })))
 const DemoPeople = lazy(() => import('./DemoPeople.tsx').then((m) => ({ default: m.DemoPeople })))
+const ReportPage = lazy(() => import('./Report.tsx').then((m) => ({ default: m.ReportPage })))
+const CommandPalette = lazy(() => import('./Palette.tsx').then((m) => ({ default: m.CommandPalette })))
+const TaskDialog = lazy(() => import('./Tasks.tsx').then((m) => ({ default: m.TaskDialog })))
+const CaseDialog = lazy(() => import('./Cases.tsx').then((m) => ({ default: m.CaseDialog })))
+const SessionDialog = lazy(() => import('./Sessions.tsx').then((m) => ({ default: m.SessionDialog })))
+const CourseDialog = lazy(() => import('./Training.tsx').then((m) => ({ default: m.CourseDialog })))
+const ProposalsDialog = lazy(() => import('./Discipline.tsx').then((m) => ({ default: m.ProposalsDialog })))
 const Setup = lazy(() => import('./Wizard.tsx').then((m) => ({ default: m.Setup })))
 const DatabaseGate = lazy(() => import('./Storage.tsx').then((m) => ({ default: m.DatabaseGate })))
 const forms = () => import('./Forms.tsx')
@@ -83,7 +84,8 @@ function Company({ wid, boot, reboot }: { wid: string; boot: Boot; reboot: () =>
 function DemoBar() {
   const [people, set] = useState(false)
   const save = async () => { if (!(await ask(t('Save it as the demo? It takes the place of the one that was there.'), t('Save as the demo'), true))) return; try { await call('/demo/save', 'POST'); toast(t('Saved. This is the demo now.')) } catch (e) { toast((e as Error).message, true) } }
-  return <div className="viewing demo-bar" role="status"><span>{t('You are creating the demo')}</span><button type="button" onClick={() => set(true)}>{t('People')}</button><button type="button" onClick={save}>{t('Save as the demo')}</button>{people && <Suspense><DemoPeople onClose={() => set(false)} /></Suspense>}</div>
+  const fill = async () => { try { const { n } = await call<{ n: number }>('/demo/fill', 'POST', { id: location.pathname.split('/')[2] }); toast(n ? t('Done. Everything can be changed or deleted.') : t('Nothing was empty.')); refreshAll() } catch (e) { toast((e as Error).message, true) } }
+  return <div className="viewing demo-bar" role="status"><span>{t('You are creating the demo')}</span><button type="button" onClick={() => set(true)}>{t('People')}</button><button type="button" title={t('Adds posts, documents, tasks, courses and more wherever there is nothing yet')} onClick={fill}>{t('Fill with examples')}</button><button type="button" onClick={save}>{t('Save as the demo')}</button>{people && <Suspense><DemoPeople onClose={() => set(false)} /></Suspense>}</div>
 }
 
 function EditPage({ id }: { id: string }) {
@@ -111,24 +113,33 @@ function MenuPage({ boot }: { boot: Boot }) {
 
 function Shell({ boot }: { boot: Boot }) {
   const { ws, can } = useWs(), [path, go] = useLocation(), [slim, setSlim] = useState(() => { try { return localStorage.slim === '1' } catch { return false } })
-  const [drawer, setDrawer] = useState(false), [task, setTask] = useState(''), [course, setCourse] = useState(''), [kase, setCase] = useState(''), [session, setSession] = useState(''), [search, setSearch] = useState(false), [proposals, setProposals] = useState(false), [audience, setAudience] = useState(false), says = useAudience()
-  useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearch((x) => !x) } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [])
+  const [drawer, setDrawer] = useState(false), [task, setTask] = useState(''), [course, setCourse] = useState(''), [kase, setCase] = useState(''), [session, setSession] = useState(''), [search, setSearch] = useState(false), [proposals, setProposals] = useState(false), [audience, setAudience] = useState(false), [make, setMake] = useState<New | null>(null)
+  const news = useNew()
+  useEffect(() => { const k = (e: KeyboardEvent) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearch((x) => !x) }
+    // A slash searches, as in most places, unless they are writing.
+    else if (e.key === '/' && !e.metaKey && !e.ctrlKey && !(e.target as HTMLElement).closest('input, textarea, select, [contenteditable], dialog')) { e.preventDefault(); setSearch(true) }
+  }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [])
   const bell = <Bell onDoc={(id) => openDoc(ws.id, id)} onTask={setTask} onCourse={setCourse} onCase={setCase} onSession={setSession} onProposals={() => setProposals(true)} />
   const place = path.split('/').slice(0, 5).join('/')
   useEffect(() => { setDrawer(false); scrollTo(0, 0) }, [place])
   const [, , , slug, tab, sub] = path.split('/'), inSettings = slug === 'settings' || slug === 'forms', style = ws.nav.style, who = slug === 'people' && /^\d+$/.test(tab ?? '') ? Number(tab) : 0
   const page = ws.pages.find((p) => p.slug === slug) ?? ws.pages.find((p) => p.id === ws.nav.items.find((i) => i.kind === 'page' && ws.pages.some((x) => x.id === i.pageId))?.pageId)
   const small = slim && style.collapse && style.position !== 'top'
-  return <div className={`shell pos-${style.position} ${small ? 'slim' : ''} ${drawer ? 'open' : ''}`} style={{ '--side': small ? '76px' : `${style.width}px` } as CSSProperties}>
-    <header className="topbar"><IconButton label={t('Open menu')} onClick={() => setDrawer(true)}><Menu size={22} /></IconButton><b>{slug === 'forms' ? t('Forms') : inSettings ? t('Settings') : who ? t('Profile') : page?.name}</b><IconButton label={t('Search')} onClick={() => setSearch(true)}><Search size={20} /></IconButton>{bell}</header>
+  const open = useCallback((kind: string, id: string) => { if (kind === 'sign') openDoc(ws.id, id); else if (kind === 'proposals') setProposals(true); else ({ session: setSession, task: setTask, course: setCourse, case: setCase } as Record<string, (id: string) => void>)[kind]?.(id) }, [ws.id])
+  return <OpenCtx.Provider value={open}><div className={`shell pos-${style.position} ${small ? 'slim' : ''} ${drawer ? 'open' : ''}`} style={{ '--side': small ? '76px' : `${style.width}px` } as CSSProperties}>
+    <header className="topbar"><IconButton label={t('Open menu')} onClick={() => setDrawer(true)}><Menu size={22} /></IconButton><b>{slug === 'forms' ? t('Forms') : inSettings ? t('Settings') : who ? t('Profile') : page?.name}</b><CreateMenu small onPick={setMake} /><IconButton label={t('Search')} onClick={() => setSearch(true)}><Search size={20} /></IconButton>{bell}</header>
     {drawer && <div className="scrim" onClick={() => setDrawer(false)} />}
     <Sidebar boot={boot} nav={ws.nav} slim={small} onSlim={() => { setSlim(!slim); try { localStorage.slim = slim ? '0' : '1' } catch { /* private mode */ } }} onProfile={() => go(`/c/${ws.id}/people/${ws.me.id}`)} onSearch={() => setSearch(true)} bell={bell} />
     <main className="content" style={!inSettings && !who && page ? lookStyle(page.look) : undefined}>{slug === 'forms' ? tab ? <FormPage key={tab} id={tab} tab={sub ?? 'answers'} /> : <FormsPage /> : inSettings ? <Settings tab={tab} /> : who ? <PersonPage key={who} id={who} tab={sub ?? ''} /> : page ? <>
-      {page.canEdit && !ws.me.viewing && <div className="edit-page">{can('design') && <Button small title={t('Who sees this section')} onClick={() => setAudience(true)}>{page.hidden ? <EyeOff size={15} /> : page.roles.length ? <Lock size={15} /> : <Users size={15} />}<span className="clip">{page.hidden ? t('Hidden') : says(page.roles)}</span></Button>}{can('design') && <Link className="btn small" href={`/c/${ws.id}/menu-editor`}><PanelLeft size={15} />{t('Edit menu')}</Link>}<Link className="btn small" href={`/c/${ws.id}/edit/${page.id}`}><Pencil size={15} />{t('Edit canvas')}</Link></div>}
-      <Canvas key={page.id} blocks={page.blocks} width={page.look.width} /></> : <Empty>{t('There are no sections for your rank yet.')}</Empty>}</main>
+      <PageBar page={page} onAudience={() => setAudience(true)} onPick={setMake} />
+      <Canvas key={page.id} blocks={page.blocks} width={page.look.width} exact={page.look.exact} /></> : <Empty>{t('There are no sections for your rank yet.')}</Empty>}</main>
+    <Suspense>
+    {make && <NewDialog kind={make} onClose={() => setMake(null)} onCase={setCase} />}
     {audience && page && <PageAudience key={page.id} page={page} onClose={() => setAudience(false)} />}
     {proposals && <ProposalsDialog onClose={() => setProposals(false)} />}
     {task && <TaskDialog id={task} onClose={() => setTask('')} />}{kase && <CaseDialog id={kase} onClose={() => setCase('')} />}{session && <SessionDialog id={session} onClose={() => setSession('')} />}{course && <CourseDialog id={course} onClose={() => setCourse('')} />}
-    {search && <CommandPalette onClose={() => setSearch(false)} onPerson={(id) => go(`/c/${ws.id}/people/${id}`)} onDoc={(id) => openDoc(ws.id, id)} />}
-  </div>
+    {search && <CommandPalette onClose={() => setSearch(false)} onPerson={(id) => go(`/c/${ws.id}/people/${id}`)} onDoc={(id) => openDoc(ws.id, id)} onNew={setMake} news={news} />}
+    </Suspense>
+  </div></OpenCtx.Provider>
 }

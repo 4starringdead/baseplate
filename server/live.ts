@@ -20,7 +20,7 @@ export function online(wid: string) {
   return out
 }
 function presence(wid: string) {
-  const now = [...online(wid)].map(([id, at]) => ({ id, at }))
+  const now = [...online(wid)].map(([id, at]) => { const u = get('SELECT display_name, avatar FROM users WHERE id=?', id); return { id, at, displayName: u?.display_name ?? '', avatar: u?.avatar ?? '' } })
   for (const c of inside(wid)) c.send('online', c.seesStaff ? now : now.filter((x) => x.at.startsWith('edit:')))
 }
 

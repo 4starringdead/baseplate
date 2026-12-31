@@ -6,6 +6,9 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { all, DATA_DIR, db, DEMO_HOME, get, NEW_DEMO, newId, run, tx, UPLOAD_DIR } from './db.ts'
 import { readRoles } from './access.ts'
+import { examples } from './demo.ts'
+import { changed } from './live.ts'
+import { makeSessions } from './sessions.ts'
 import { fail, safeUrl, str } from './input.ts'
 import { period } from './time.ts'
 import type { Ctx, Env } from './workspace.ts'
@@ -30,6 +33,15 @@ demo.post('/save', (c) => {
   rmSync(file, { force: true }); copyFileSync(fresh, file); rmSync(fresh)
   writeFileSync(join(DEMO_HOME, 'day'), String(Math.floor(Date.now() / DAY)))
   return c.json({ ok: true })
+})
+/** Posts, documents, tasks… wherever the company being made has nothing yet. */
+demo.post('/fill', async (c) => {
+  if (!NEW_DEMO) fail('Not found.', 404)
+  const w = get('SELECT * FROM workspaces WHERE id=? AND setup_step IS NULL', String((await c.req.json().catch(() => ({}))).id ?? '')) ?? fail('Finish creating the company first.', 409)
+  const n = tx(() => examples(w.id))
+  makeSessions()
+  changed(w.id, '*')
+  return c.json({ n })
 })
 
 /** Moves everything forward the days that have passed, so the made-up company always looks like it is being used today. */

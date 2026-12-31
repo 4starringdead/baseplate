@@ -56,6 +56,7 @@ export function pageLook(v: any): PageLook {
   const out: PageLook = {}
   if (maybeColor(v?.color)) out.color = maybeColor(v.color)
   if (safeUrl(v?.image)) { out.image = safeUrl(v.image); out.fit = v.fit === 'tile' ? 'tile' : 'cover'; out.dim = num(v.dim ?? 0, 'Darken', 0, 95) }
+  if (v?.exact) out.exact = true
   if (v?.width) out.width = num(v.width, 'Width', 700, 2400)
   return out
 }

@@ -15,7 +15,10 @@ export function readable(c: string, bg: string) {
 }
 
 export const darkQuery = matchMedia('(prefers-color-scheme: dark)')
-export const isDark = (t: Theme) => t.mode === 'dark' || (t.mode === 'auto' && darkQuery.matches)
+/** Light or dark, chosen by each person for themselves in this browser. Empty follows the company. */
+export const ownMode = (): '' | 'light' | 'dark' => { try { const m = localStorage.mode; return m === 'light' || m === 'dark' ? m : '' } catch { return '' } }
+export const saveMode = (m: string) => { try { if (m) localStorage.mode = m; else delete localStorage.mode } catch { /* private mode */ } }
+export const isDark = (t: Theme) => { const mode = ownMode() || t.mode; return mode === 'dark' || (mode === 'auto' && darkQuery.matches) }
 
 /** Colors used when a company doesn't choose its own. */
 export const BASE: Record<'light' | 'dark', Required<Palette>> = {

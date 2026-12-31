@@ -1,6 +1,8 @@
-import { useSyncExternalStore, type CSSProperties } from 'react'
+import { Suspense, useRef, useSyncExternalStore, type CSSProperties } from 'react'
 import { COLS, type Block, type PageLook } from '../../shared/types.ts'
 import { SPECS } from './blocks/index.tsx'
+import { useFit } from './fit.ts'
+import { Skeleton } from './ui.tsx'
 import { fontCss, onColor, picture, readable, SHADOWS } from './theme.ts'
 
 export const ROW = 26
@@ -26,7 +28,7 @@ export function frameStyle(b: Block): CSSProperties {
 }
 export function BlockView({ block }: { block: Block }) {
   const View = SPECS[block.type].view
-  return <div className={`frame ${block.type} fill-${block.style.fill ?? 'card'}`} style={frameStyle(block)}><View block={block} /></div>
+  return <div className={`frame ${block.type} fill-${block.style.fill ?? 'card'}`} style={frameStyle(block)}><Suspense fallback={<div className="panel"><Skeleton rows={3} /></div>}><View block={block} /></Suspense></div>
 }
 /** The squares a block touches, and margins for the part of the first and last ones it leaves free. */
 export function place({ x, y, w, h }: Pick<Block, 'x' | 'y' | 'w' | 'h'>): CSSProperties {
@@ -66,12 +68,14 @@ export function PhoneCanvas({ blocks }: { blocks: Block[] }) {
 
 /** The finished section. Blocks marked "grow" push down whatever is below them. */
 const phone = matchMedia('(max-width: 860px)')
-export function Canvas({ blocks, width }: { blocks: Block[]; width?: number }) {
+export function Canvas({ blocks, width, exact }: { blocks: Block[]; width?: number; exact?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
   // Only one of the two versions exists at a time, so forms and lists are never duplicated.
   const small = useSyncExternalStore((f) => { phone.addEventListener('change', f); return () => phone.removeEventListener('change', f) }, () => phone.matches)
+  useFit(ref, blocks, ROW, !small && !exact)
   return <>
-    {!small && <div className="canvas wide-only" style={{ '--row': `${ROW}px`, maxWidth: width } as CSSProperties}>
-      {blocks.filter((b) => !b.hidden).map((b) => <div key={b.id} className={b.props.grow || b.type === 'text' ? 'cell grow' : 'cell'} style={place(b)}><BlockView block={b} /></div>)}
+    {!small && <div ref={ref} className="canvas wide-only" style={{ '--row': `${ROW}px`, maxWidth: width } as CSSProperties}>
+      {blocks.filter((b) => !b.hidden).map((b) => <div key={b.id} data-id={b.id} className={b.props.grow || b.type === 'text' ? 'cell grow' : 'cell'} style={place(b)}><BlockView block={b} /></div>)}
     </div>}
     {small && <PhoneCanvas blocks={blocks} />}
   </>

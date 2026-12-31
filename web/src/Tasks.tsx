@@ -52,7 +52,7 @@ export function TaskDialog({ id, onClose }: { id: string; onClose: () => void })
       <span className="row">{x.canTake && <Button kind="main" onClick={() => move(x.id, { take: true })}><Hand size={16} />{t('I’ll do it')}</Button>}{x.canEdit && <Button onClick={() => set(true)}><Pencil size={16} />{t('Edit')}</Button>}</span></div>}</>}</Load></Dialog>
 }
 
-function TaskForm({ start, onClose }: { start?: Task; onClose: () => void }) {
+export function TaskForm({ start, onClose }: { start?: Task; onClose: () => void }) {
   const { ws, send } = useWs(), reach = useData<{ people: Person[]; teams: { id: string; name: string }[] }>('/tasks/people').data, me = { id: ws.me.id, username: ws.me.username, displayName: ws.me.displayName, avatar: ws.me.avatar }
   const [v, set] = useState({ title: start?.title ?? '', body: start?.body ?? '', due: start?.due ?? '', priority: String(start?.priority ?? 0), teamId: start?.team?.id ?? '', steps: start?.steps ?? [] }), [people, setPeople] = useState<Person[]>(start ? start.people : [me]), [step, setStep] = useState('')
   const free = (reach?.people ?? []).filter((p) => !people.some((x) => x.id === p.id)), add = () => { if (!step.trim()) return; set({ ...v, steps: [...v.steps, { text: step.trim(), done: false }] }); setStep('') }

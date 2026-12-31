@@ -257,16 +257,16 @@ test('activity from the game joins pings into one visit and counts for quotas', 
   assert.deepEqual((await send(key)).data, { counted: 1 })
   run('UPDATE activity SET start=start-3600000')
   await send(key)
-  const me = (await leo.req('GET', w + '/staff/30/activity')).data
-  assert.equal(me.visits.length, 1)
-  assert.ok(Math.round((me.visits[0].end - me.visits[0].start) / 60000) === 60)
+  const me = (await leo.req('GET', w + '/staff/30/plays?span=all')).data
+  assert.equal(me.list.length, 1)
+  assert.ok(Math.round((me.list[0].end - me.list[0].start) / 60000) === 60)
   await mia.req('POST', w + '/quotas', { name: 'Play', metric: 'minutes', target: 30, period: 'month', roles: ['2'] })
   const q = (await leo.req('GET', w + '/quotas?scope=all')).data
   assert.equal(q[0].people.length, 1, 'staff only see their own progress')
 })
 test('the game: people who are away stop counting, short visits count, and testing never does', async () => {
   const { data: { key } } = await boss.req('POST', w + '/ingest-key'), send = (players: object[], more = {}, k = key) => new Browser().req('POST', '/ingest/' + w.slice(3), { job: 'j2', place: '555', name: 'City', players, ...more }, { authorization: 'Bearer ' + k })
-  const last = async () => { const v = (await leo.req('GET', w + '/staff/30/activity')).data.visits.find((x: any) => x.game === 'City'); return v && Math.round((v.end - v.start) / 60000) }
+  const last = async () => { const v = (await leo.req('GET', w + '/staff/30/plays?span=all')).data.list.find((x: any) => x.game === 'City'); return v && Math.round((v.end - v.start) / 60000) }
   await send([{ id: 30, idle: 0, ago: 0, here: 60 }], { studio: true }); assert.equal(await last(), undefined)
   assert.ok((await boss.req('GET', w + '/tracker')).data.games[0].testedAt)
   assert.equal((await send([{ id: 30, idle: 2, ago: 0, here: 60 }])).data.counted, 1); assert.equal(await last(), 1, 'the first minute counts')
@@ -359,7 +359,7 @@ test('minutes by hand, for several people at once', async () => {
   assert.equal((await add(leo, {})).status, 403)
   assert.equal((await add(boss, { userIds: [] })).status, 400); assert.equal((await add(boss, { userIds: [30, 999] })).status, 404, 'all or nobody')
   assert.equal((await add(boss, {})).data.people, 2)
-  const v = (await leo.req('GET', w + '/staff/30/activity')).data.visits.find((x: any) => x.note === 'Event')
+  const v = (await leo.req('GET', w + '/staff/30/plays?span=all')).data.list.find((x: any) => x.note === 'Event')
   assert.equal(v.author, 'boss'); assert.equal(v.end - v.start, 45 * 60000)
   run("DELETE FROM activity WHERE note='Event'")
 })
@@ -950,4 +950,23 @@ test('cases: private, and anonymous for real', async () => {
   const kinds = (await boss.req('GET', w + '/cases/kinds')).data; assert.equal((await manager.req('GET', w + '/cases/kinds')).status, 403); await boss.req('PUT', w + '/cases/kinds', { kinds: kinds.map((k: any) => ({ ...k, readers: ['u:10'] })) }); assert.equal((await list(manager)).filter((x: any) => x.canAttend).length, 0)
   run("UPDATE roles SET perms=? WHERE wid=? AND id='3'", perms, wid); assert.equal((await send(boss)).status, 400, 'nobody else can attend to it'); assert.equal((await send(plain, { aboutId: 10 })).status, 400)
   assert.equal((await boss.req('DELETE', `${w}/cases/${a}`)).status, 200); assert.equal(get('SELECT COUNT(*) n FROM case_posts WHERE case_id=?', a)!.n, 0); run("UPDATE workspaces SET cases=''"); run('DELETE FROM cases'); wipe()
+})
+test('what someone played: every visit, by game and by period', async () => {
+  wipe(); const wid = w.slice(3), lid = (await leo.req('GET', w)).data.me.id, now = Date.now(), M = 60_000, H = 60 * M, D = 24 * H
+  run('DELETE FROM activity'); run('DELETE FROM games'); run('INSERT INTO games(wid,place,name,seen_at) VALUES(?,?,?,?)', wid, '1', 'Hotel', now)
+  const put = (id: string, place: string, start: number, min: number, job = 'x') => run('INSERT INTO activity(id,wid,user_id,start,end,job,place) VALUES(?,?,?,?,?,?,?)', id, wid, lid, start, start + min * M, job, place)
+  for (let i = 0; i < 60; i++) put('p' + String(i).padStart(2, '0'), i % 3 ? '1' : '2', now - 40 * D - (i >> 1) * H, 10) // In pairs that start at the same moment.
+  put('hand', '', now - 41 * D, 90, 'manual')
+  const read = async (b: Browser, q = '') => (await b.req('GET', `${w}/staff/${lid}/plays?span=all${q}`)), one = (await read(leo)).data
+  assert.deepEqual(one.games.map((g: any) => [g.place, g.name, g.minutes, g.visits]), [['1', 'Hotel', 400, 40], ['2', '', 200, 20]]); assert.deepEqual([one.minutes, one.visits, one.longest, one.list.length], [690, 60, 10, 50])
+  const two = (await read(leo, '&before=' + one.next)).data; assert.equal(two.next, ''); assert.equal(new Set([...one.list, ...two.list].map((x: any) => x.id)).size, 61, 'nothing is lost or repeated between pages')
+  const hotel = (await read(leo, '&game=1')).data; assert.deepEqual([hotel.minutes, hotel.visits, hotel.games.length, hotel.list.every((x: any) => x.game === 'Hotel')], [400, 40, 2, true])
+  assert.equal((await leo.req('GET', `${w}/staff/${lid}/plays?span=week`)).data.visits, 0); assert.equal((await leo.req('GET', `${w}/staff/${lid}/plays?span=x`)).status, 400)
+  assert.equal((await leo.req('GET', `${w}/staff/10/plays`)).status, 403, 'only your own'); assert.equal((await boss.req('GET', `${w}/staff/${lid}/plays`)).status, 200); run('DELETE FROM activity'); run('DELETE FROM games')
+})
+test('your day: only what concerns you', async () => {
+  wipe(); run('DELETE FROM cases'); run('DELETE FROM notices'); const day = (n: number) => new Date(Date.now() + n * 86400_000).toISOString().slice(0, 10)
+  const today = async (b: Browser) => (await b.req('GET', w + '/today')).data; await leo.req('POST', w + '/cases', { kind: 'question', title: 'Help', body: 'Please' }); await leo.req('POST', w + '/notices', { start: day(2), end: day(4), reason: 'x' })
+  const mine = await today(boss), his = await today(leo); assert.ok(mine.items.some((x: any) => x.kind === 'cases' && x.who === 'Help')); assert.equal(mine.counts.cases, 1); assert.equal(mine.counts.notices, 1); assert.ok(!his.items.some((x: any) => ['cases', 'notices'].includes(x.kind)))
+  run('DELETE FROM cases'); run('DELETE FROM notices'); wipe()
 })

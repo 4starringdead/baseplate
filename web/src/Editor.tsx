@@ -12,7 +12,7 @@ import { BlockView, lookStyle, PhoneCanvas, place, ROW, stacks, Thumb } from './
 import { OnlineCtx, SampleCtx, sayWhere, useData, useWs } from './api.ts'
 import { ago, number, t } from './i18n.ts'
 import { Inspector } from './Inspector.tsx'
-import { Avatar, Button, Dialog, Empty, IconButton, ImageField, Library, Loading, MaybeColor, Reorder, Segments, Slider, toast, upload } from './ui.tsx'
+import { Avatar, Button, Dialog, Empty, IconButton, ImageField, Library, Loading, MaybeColor, Reorder, Segments, Slider, Toggle, toast, upload } from './ui.tsx'
 import { layoutsOf, listOf, makeBlocks, uid } from './sections.ts'
 
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n))
@@ -286,6 +286,7 @@ export function Editor({ page, sample = false, header, onDirty, form, only }: { 
           <ImageField label={t('Background image')} value={look.image ?? ''} onChange={(image) => changeLook({ image })} />
           {look.image && <><Segments label={t('Fit')} value={look.fit ?? 'cover'} onChange={(fit) => changeLook({ fit: fit as 'cover' })} options={[['cover', t('Fill')], ['tile', t('Repeat')]]} /><Slider label={t('Darken')} unit="%" min={0} max={95} value={look.dim ?? 0} onChange={(dim) => changeLook({ dim })} /></>}
           <Slider label={t('Maximum width')} min={700} max={2400} value={look.width ?? ws.theme.width} onChange={(width) => changeLook({ width })} />
+          <Toggle label={t('Take away empty space')} value={!look.exact} onChange={(v) => changeLook({ exact: !v })} /><small className="muted">{t('Lists that have little inside get shorter, and what is below moves up. You see it outside the editor.')}</small>
           <hr /><div className="muted hints"><p>{t('Select a block to change it, or drag around several.')}</p><p>{t('Double-click a text to write on it.')}</p><p>{t('Hold Alt while dragging to make a copy.')}</p></div></>}
       </aside>
       {menu && <div className="popover context" style={{ left: menu.x, top: menu.y }} role="menu" onClick={() => setMenu(null)}>{([

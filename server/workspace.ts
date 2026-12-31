@@ -8,6 +8,7 @@ import { all, DEMO, get, run, tx, unseal } from './db.ts'
 import { currentUser, savePerson } from './auth.ts'
 import { fail } from './input.ts'
 import { refreshAll } from './outside.ts'
+import { groupMenu } from '../shared/menu.ts'
 import { trackRanks } from './promotion.ts'
 import * as roblox from './roblox.ts'
 
@@ -17,10 +18,11 @@ export type Ctx = Context<Env>
 
 /** Menu items always match the visible sections: new ones go last and missing ones disappear. */
 export function readNav(row: any): Nav {
-  const saved = JSON.parse(row.nav), pages = all('SELECT id FROM pages WHERE wid=? AND hidden=0 ORDER BY position', row.id).map((p) => p.id as string)
+  const saved = JSON.parse(row.nav), shown = all<{ id: string; template: string }>('SELECT id, template FROM pages WHERE wid=? AND hidden=0 ORDER BY position', row.id), pages = shown.map((p) => p.id), style = { ...DEFAULT_NAV_STYLE, ...saved.style }
+  if (!saved.items && style.position !== 'top') return { items: groupMenu(shown, row.language), style }
   const items = ((saved.items ?? []) as NavItem[]).filter((i) => i.kind !== 'page' || pages.includes(i.pageId!))
   for (const id of pages) if (!items.some((i) => i.pageId === id)) items.push({ id: 'p-' + id, kind: 'page', pageId: id })
-  return { items, style: { ...DEFAULT_NAV_STYLE, ...saved.style } }
+  return { items, style }
 }
 export const readFonts = (wid: string) => all("SELECT id, name, url FROM media WHERE wid=? AND kind='font' ORDER BY name", wid) as Workspace['fonts']
 

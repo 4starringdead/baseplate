@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { period } from '../server/time.ts'
 import { TEMPLATES } from '../shared/templates.ts'
+import { squeeze } from '../web/src/fit.ts'
 import { PERMS } from '../shared/types.ts'
 
 const iso = (r: number[]) => r.map((x) => new Date(x).toISOString())
@@ -18,4 +19,11 @@ test('templates and permissions are translated', () => {
   const es = JSON.parse(readFileSync('web/src/es.json', 'utf8'))
   const words = [...PERMS.flatMap((p) => [p.label, p.group]), ...TEMPLATES.flatMap((t) => [t.name, t.description, ...t.layouts.flatMap((l) => [l.name, ...l.blocks.map((b) => b.props.text).filter(Boolean)])])]
   assert.deepEqual([...new Set(words)].filter((x) => !es[x]), [])
+})
+test('empty space goes away and blocks that shared an edge still do', () => {
+  const h = (rows: number[], from: number, to: number) => Math.round(rows.slice(from, to).reduce((a, b) => a + b, 0))
+  let r = squeeze([{ from: 0, to: 10, spare: 100 }, { from: 10, to: 14, spare: 0 }], 26); assert.equal(h(r, 0, 10), 160); assert.equal(h(r, 10, 14), 104)
+  // A tall one beside two: it can only give up what they can too.
+  r = squeeze([{ from: 0, to: 20, spare: 200 }, { from: 0, to: 10, spare: 0 }, { from: 10, to: 20, spare: 80 }], 26); assert.equal(h(r, 0, 10), 260); assert.equal(h(r, 10, 20), 180)
+  assert.deepEqual(squeeze([{ from: 0, to: 3, spare: -50 }], 26), [26, 26, 26])
 })
