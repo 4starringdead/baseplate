@@ -13,6 +13,12 @@ export function localMidnight(tz: string, y: number, m: number, d: number) {
   return wall - offset(tz, guess)
 }
 
+/** Instant of a clock time on a local day. When clocks jump forward over it, the hour after. */
+export function localTime(tz: string, y: number, m: number, d: number, h: number, min: number) {
+  const wall = Date.UTC(y, m, d, h, min), guess = wall - offset(tz, wall)
+  return wall - offset(tz, guess)
+}
+
 export function localDay(tz: string, at = Date.now()) {
   const d = new Date(at + offset(tz, at))
   return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), weekday: (d.getUTCDay() + 6) % 7, iso: d.toISOString().slice(0, 10) }

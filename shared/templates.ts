@@ -160,6 +160,10 @@ export const TEMPLATES: SectionTemplate[] = [
     ],
   },
   {
+    id: 'cases', name: 'Cases', icon: 'Inbox', description: 'Questions, complaints and reports, each with its private conversation',
+    layouts: [{ name: 'List', blocks: [...title('Cases', 'Questions, complaints and ideas. Only the people who attend to them can read them.'), b('cases', 0, 4, 24, 16, { noTitle: true, scope: 'all', ...grow })] }],
+  },
+  {
     id: 'policies', name: 'Policies', icon: 'Shield', description: 'Rules your staff reads and signs',
     layouts: [{ name: 'With signatures', blocks: [...title('Policies', 'Read each one and sign it.'), b('to-sign', 0, 4, 12, 9), b('signatures', 12, 4, 12, 9), b('docs', 0, 13, 24, 14, { noTitle: true, kind: 'policy', ...grow })] }, { name: 'List', blocks: [...title('Policies', 'Read each one and sign it.'), b('docs', 0, 4, 24, 16, { noTitle: true, kind: 'policy', ...grow })] }],
   },

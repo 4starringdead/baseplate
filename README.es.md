@@ -69,7 +69,7 @@ Sus datos, su hora local, su cadena de mando, su actividad, su historial y sus a
 <img src="docs/images/sessions.webp" alt="Sesiones">
 
 **Sesiones**<br>
-Programa turnos y entrenamientos, y que cada uno reserve su sitio.
+Una vez o cada semana, con plazas y lista de espera. Marca quién vino mirando quién estaba jugando.
 
 </td>
 <td width="50%" valign="top">
@@ -83,7 +83,7 @@ Cursos con lecciones, exámenes que se corrigen solos y una parte práctica que 
 </tr>
 </table>
 
-También tiene tareas, documentos con firmas e historial, formularios con página pública, departamentos, permisos por persona, listas propias, buscador y cambios al momento, en español o en inglés.
+También tiene casos privados o anónimos, tareas, documentos con firmas e historial, formularios con página pública, departamentos, permisos por persona, listas propias, buscador y cambios al momento, en español o en inglés.
 
 ## Pruébalo en un minuto
 

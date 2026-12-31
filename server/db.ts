@@ -139,6 +139,24 @@ ALTER TABLE quotas ADD COLUMN at INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE staff_seen(wid TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id), at INTEGER NOT NULL, PRIMARY KEY(wid,user_id));
 CREATE TABLE automations(id TEXT PRIMARY KEY, wid TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, name TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, trigger TEXT NOT NULL, roles TEXT NOT NULL DEFAULT '[]', actions TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), at INTEGER NOT NULL, paused TEXT NOT NULL DEFAULT '');
 CREATE TABLE automation_runs(automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id), key TEXT NOT NULL, at INTEGER NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', PRIMARY KEY(automation_id,user_id,key));
+`, `
+ALTER TABLE claims ADD COLUMN state TEXT NOT NULL DEFAULT '';
+ALTER TABLE claims ADD COLUMN minutes INTEGER;
+ALTER TABLE claims ADD COLUMN by_id INTEGER REFERENCES users(id);
+ALTER TABLE sessions ADD COLUMN series_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN checked_at INTEGER;
+ALTER TABLE session_types ADD COLUMN place TEXT NOT NULL DEFAULT '';
+ALTER TABLE workspaces ADD COLUMN attendance TEXT NOT NULL DEFAULT '';
+ALTER TABLE workspaces ADD COLUMN cases TEXT NOT NULL DEFAULT '';
+UPDATE sessions SET checked_at=0 WHERE start<unixepoch()*1000;
+CREATE INDEX sessions_series ON sessions(series_id) WHERE series_id<>'';
+CREATE TABLE session_series(id TEXT PRIMARY KEY, wid TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, type_id TEXT NOT NULL REFERENCES session_types(id) ON DELETE CASCADE, title TEXT NOT NULL, minutes INTEGER NOT NULL, extra TEXT NOT NULL DEFAULT '[]', host_id INTEGER NOT NULL REFERENCES users(id), days TEXT NOT NULL, time TEXT NOT NULL, every INTEGER NOT NULL DEFAULT 1, since TEXT NOT NULL, until TEXT NOT NULL DEFAULT '', made TEXT NOT NULL);
+CREATE TABLE session_templates(id TEXT PRIMARY KEY, wid TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, name TEXT NOT NULL, type_id TEXT NOT NULL REFERENCES session_types(id) ON DELETE CASCADE, title TEXT NOT NULL, minutes INTEGER NOT NULL);
+CREATE TABLE waitlist(session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, slot TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), at INTEGER NOT NULL, PRIMARY KEY(session_id,user_id));
+CREATE TABLE cases(id TEXT PRIMARY KEY, wid TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, number INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, user_id INTEGER REFERENCES users(id), mask TEXT NOT NULL DEFAULT '', about_id INTEGER REFERENCES users(id), player TEXT NOT NULL DEFAULT '', assignee_id INTEGER REFERENCES users(id), status TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE INDEX cases_range ON cases(wid, updated_at);
+CREATE TABLE case_posts(id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE, user_id INTEGER REFERENCES users(id), body TEXT NOT NULL, inside INTEGER NOT NULL DEFAULT 0, event TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
+CREATE INDEX case_posts_case ON case_posts(case_id, at);
 `]
 
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
@@ -161,6 +179,7 @@ export const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 const keyFile = join(DATA_DIR, 'secret.key')
 if (!existsSync(keyFile)) writeFileSync(keyFile, randomBytes(32), { mode: 0o600 })
 const KEY = readFileSync(keyFile)
+export const secretKey = KEY
 
 export function seal(text: string) {
   const iv = randomBytes(12)

@@ -1,5 +1,6 @@
 import { runAutomations } from './automations.ts'
 import { sendReports } from './report.ts'
+import { checkAttendance, makeSessions } from './sessions.ts'
 import { remindTasks } from './tasks.ts'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
@@ -59,7 +60,7 @@ app.onError((e, c) => {
 })
 
 if (process.env.NODE_ENV !== 'test') {
-  if (DEMO) { (await import('./demo.ts')).seed(); freshen(); setInterval(freshen, 30 * 60_000) }
+  if (DEMO) { (await import('./demo.ts')).seed(); freshen(); makeSessions(); setInterval(freshen, 30 * 60_000) }
   const port = Number(process.env.PORT ?? 3000)
   const server = serve({ fetch: app.fetch, port }, () => {
     console.log(`\n  Baseplate is ready at ${PUBLIC_URL}`)
@@ -68,9 +69,10 @@ if (process.env.NODE_ENV !== 'test') {
   })
   for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => { closeAll(); server.close(); void Promise.all([stopStorage(), new Promise((r) => setTimeout(r, 300))]).then(() => { db.close(); process.exit(0) }) })
   startStorage()
-  const often = () => { remindTasks(); sendReports() }
+  const often = () => { remindTasks(); sendReports(); makeSessions() }
   setTimeout(often, 8000); setInterval(often, 30 * 60_000)
   const rules = () => runAutomations().catch(console.error)
+  setTimeout(checkAttendance, 10_000); setInterval(checkAttendance, 5 * 60_000)
   setTimeout(rules, 12_000); setInterval(rules, 5 * 60_000)
   if (!DEMO) {
     const everyone = () => all("SELECT id FROM workspaces").forEach((w) => syncSoon(w.id))

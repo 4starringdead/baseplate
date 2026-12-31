@@ -27,7 +27,7 @@ export const MINI: Record<MiniId, { name: string; where: string; title: string; 
   notice: { name: 'Request time off', where: 'Time off', title: 'Request time off', button: 'Send request', done: 'Request sent', fields: [
     { id: 'start', label: 'From', half: true }, { id: 'end', label: 'Until', half: true }, { id: 'reason', label: 'Reason', help: 'Only you and the reviewers can read it.', text: true, hide: true, required: true }] },
   session: { name: 'Schedule a session', where: 'Sessions', title: 'Schedule a session', button: 'Save session', done: 'Session saved', fields: [
-    { id: 'type', label: 'Type' }, { id: 'title', label: 'Title', help: 'Optional. The type is used if you leave it empty.', text: true, hide: true }, { id: 'date', label: 'Date', half: true }, { id: 'time', label: 'Time', half: true }, { id: 'length', label: 'Length in minutes' }] },
+    { id: 'template', label: 'Start from a template', hide: true }, { id: 'type', label: 'Type' }, { id: 'title', label: 'Title', help: 'Optional. The type is used if you leave it empty.', text: true, hide: true }, { id: 'date', label: 'Date', half: true }, { id: 'time', label: 'Time', half: true }, { id: 'length', label: 'Length in minutes' }, { id: 'repeat', label: 'Repeats', hide: true }] },
   post: { name: 'New post', where: 'Wall', title: 'New post', button: 'Publish', done: 'Published', fields: [
     { id: 'body', label: 'Your post', placeholder: 'What does the team need to know?', text: true, fixed: true }, { id: 'image', label: 'Image', hide: true }] },
   history: { name: 'Write in the history', where: 'The page of each person', title: 'Write in the history of {name}', button: 'Add to history', done: 'Saved', fields: [

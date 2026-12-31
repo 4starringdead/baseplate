@@ -12,7 +12,7 @@ export const BLOCK_TYPES = [
   'text', 'image', 'shape', 'button', 'wall', 'sessions', 'quotas', 'activity',
   'leaderboard', 'notices', 'staff', 'docs', 'collection', 'stat', 'icon', 'video', 'form', 'forms', 'online',
   'rich', 'callout', 'countdown', 'clock', 'links', 'poll', 'pinned', 'heatmap', 'goal', 'hours', 'groups', 'quota-done', 'next-session', 'hosts', 'calendar',
-  'birthdays', 'newcomers', 'org', 'ranks', 'spotlight', 'times', 'career', 'to-sign', 'signatures', 'answers', 'list-chart', 'top-entries', 'proposals', 'sanctions', 'ready', 'tasks', 'courses', 'departments', 'report',
+  'birthdays', 'newcomers', 'org', 'ranks', 'spotlight', 'times', 'career', 'to-sign', 'signatures', 'answers', 'list-chart', 'top-entries', 'proposals', 'sanctions', 'ready', 'tasks', 'courses', 'departments', 'report', 'cases',
 ] as const
 export type BlockType = (typeof BLOCK_TYPES)[number]
 /** Blocks that show one of the company's lists. */
@@ -155,7 +155,7 @@ export type Collection = {
 }
 
 export type SlotDef = { name: string; count: number }
-export type SessionType = { id: string; name: string; color: string; slots: SlotDef[] }
+export type SessionType = { id: string; name: string; color: string; slots: SlotDef[]; /** The game it happens in. Empty: any of them. */ place?: string }
 
 export const PERMS = [
   { key: 'access', group: 'Entry', label: 'Can sign in' },
@@ -183,6 +183,7 @@ export const PERMS = [
   { key: 'staff.rank', group: 'Staff', label: 'Change ranks in the Roblox group' },
   { key: 'forms.review', group: 'Forms', label: 'Review the answers of every form' },
   { key: 'forms.manage', group: 'Forms', label: 'Create and edit forms' },
+  { key: 'cases.manage', group: 'Cases', label: 'Attend to the questions, complaints and reports people send' },
   { key: 'tasks.manage', group: 'Tasks and training', label: 'Give tasks to anyone and see them all' },
   { key: 'courses.manage', group: 'Tasks and training', label: 'Write courses, follow everyone and sign them off' },
   { key: 'docs.view', group: 'Docs and policies', label: 'Read and sign documents' },

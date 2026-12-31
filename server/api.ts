@@ -16,6 +16,8 @@ import { departmentRoutes, headOf, leadersOf, leads } from './departments.ts'
 import { automationRoutes, wake } from './automations.ts'
 import { reportRoutes } from './report.ts'
 import { demo, demoPeople } from './company.ts'
+import { caseRoutes } from './cases.ts'
+import { ATTENDED, sessionRoutes } from './sessions.ts'
 import { taskRoutes } from './tasks.ts'
 import { peopleRoutes } from './people.ts'
 import { canPropose, canSanction, disciplineRoutes } from './discipline.ts'
@@ -76,7 +78,7 @@ api.post('/workspaces', async (c) => {
       JSON.stringify(theme({ ...DEFAULT_THEME, ...v.theme })), DEMO ? 'look' : 'database', user.id, Date.now())
     saveRoles(id, roles)
     run('INSERT INTO members VALUES(?,?,?)', id, user.id, JSON.stringify(mine))
-    run('INSERT INTO session_types VALUES(?,?,?,?,?)', newId(), id, language === 'es' ? 'Entrenamiento' : 'Training', '#287F47', JSON.stringify([{ name: language === 'es' ? 'Entrenador' : 'Trainer', count: 2 }, { name: language === 'es' ? 'Asistente' : 'Attendee', count: 10 }]))
+    run('INSERT INTO session_types(id,wid,name,color,slots) VALUES(?,?,?,?,?)', newId(), id, language === 'es' ? 'Entrenamiento' : 'Training', '#287F47', JSON.stringify([{ name: language === 'es' ? 'Entrenador' : 'Trainer', count: 2 }, { name: language === 'es' ? 'Asistente' : 'Attendee', count: 10 }]))
     fill?.(id, roles.map((r) => r.id), v.owner ? str(v.owner, 'Your name', 40) : '')
   })
   return c.json({ id })
@@ -111,7 +113,7 @@ ws.get('/', (c) => {
     me: { ...me, perms: [...me.perms], heads: headOf(c), leads: headOf(c).length > 0 || !!get("SELECT 1 FROM person_info WHERE wid=? AND json_extract(info,'$.data.manager')=?", w.id, me.id) },
     roles: readRoles(w.id).map((r) => (can(c, 'permissions') ? r : { ...r, perms: [], limits: {} })), teams: readTeams(w.id).map((t) => ({ id: t.id, name: t.name, color: t.color })),
     collections: all('SELECT * FROM collections WHERE wid=?', w.id).map(readCollection).filter((x) => can(c, 'lists') || allowed(c, x.viewRoles)),
-    sessionTypes: all('SELECT * FROM session_types WHERE wid=? ORDER BY name', w.id).map((r): SessionType => ({ id: r.id, name: r.name, color: r.color, slots: JSON.parse(r.slots) })),
+    sessionTypes: all('SELECT * FROM session_types WHERE wid=? ORDER BY name', w.id).map((r): SessionType => ({ id: r.id, name: r.name, color: r.color, slots: JSON.parse(r.slots), place: r.place })),
   })
 })
 
@@ -525,7 +527,7 @@ function progress(w: Ctx['var']['w'], people: ReturnType<typeof staff>, c?: Ctx,
     const done = marks ? new Map([...marks].map(([id, m]) => [id, m.value])) : q.metric === 'minutes' ? minutes(w.id, from, to)
       : new Map(all(q.metric === 'hosted'
         ? 'SELECT host_id u, COUNT(*) n FROM sessions WHERE wid=? AND start>=? AND start<? AND start<=? GROUP BY host_id'
-        : 'SELECT k.user_id u, COUNT(*) n FROM claims k JOIN sessions s ON s.id=k.session_id WHERE wid=? AND start>=? AND start<? AND start<=? GROUP BY k.user_id', w.id, from, to, now).map((r) => [r.u as number, r.n as number]))
+        : `SELECT k.user_id u, COUNT(*) n FROM claims k JOIN sessions s ON s.id=k.session_id WHERE wid=? AND start>=? AND start<? AND start<=? AND ${ATTENDED} GROUP BY k.user_id`, w.id, from, to, now).map((r) => [r.u as number, r.n as number]))
     return { ...q, endsAt: to, people: people.filter((p) => fits(p.tokens, q.roles)).map((p) => ({ person: brief(p), value: done.get(p.id) ?? 0, away: away.has(p.id) || !!p.suspended, ...(marks ? { mark: marks.get(p.id) ?? null, canMark: !!c && marksFor(c, p) } : {}) })) }
   })
 }
@@ -607,66 +609,8 @@ ws.patch('/notices/:id', async (c) => {
 ws.delete('/notices/:id', (c) => { run('DELETE FROM notices WHERE id=? AND wid=? AND user_id=?', c.req.param('id'), c.get('w').id, c.get('me').id); return c.json({ ok: true }) })
 
 // ---------- Sessions ----------
-ws.get('/sessions', (c) => {
-  need(c, 'sessions.view')
-  const from = Number(c.req.query('from')) || Date.now() - 2 * 3600_000, to = Number(c.req.query('to')) || from + 30 * DAY
-  const rows = all('SELECT s.*, u.username, u.display_name, u.avatar FROM sessions s JOIN users u ON u.id=s.host_id WHERE wid=? AND start>=? AND start<? ORDER BY start LIMIT 200', c.get('w').id, from, to)
-  return c.json(rows.map((r) => ({
-    id: r.id, typeId: r.type_id, title: r.title, start: r.start, minutes: r.minutes, extra: JSON.parse(r.extra), host: person({ ...r, id: r.host_id }),
-    claims: all('SELECT k.slot, k.user_id, u.username, u.display_name, u.avatar FROM claims k JOIN users u ON u.id=k.user_id WHERE session_id=?', r.id).map((k) => ({ slot: k.slot, person: person(k) })),
-  })))
-})
-async function sessionInput(c: Ctx) {
-  const v = await c.req.json()
-  if (!get('SELECT 1 FROM session_types WHERE id=? AND wid=?', String(v.typeId), c.get('w').id)) fail('Choose a type of session.')
-  return [String(v.typeId), miniText(c.get('w').id, 'session', 'title', v.title, 'Title', 100), int(v.start, 'Date', Date.now() - 365 * DAY, Date.now() + 730 * DAY), int(v.minutes, 'Length', 5, 1440), miniExtra(c.get('w').id, 'session', v.extra)] as const
-}
-ws.post('/sessions', async (c) => {
-  if (!can(c, 'sessions.manage')) need(c, 'sessions.host')
-  const s = await sessionInput(c)
-  run('INSERT INTO sessions(type_id,title,start,minutes,extra,id,wid,host_id) VALUES(?,?,?,?,?,?,?,?)', ...s, newId(), c.get('w').id, c.get('me').id)
-  notify(c.get('w'), s[1] || get('SELECT name FROM session_types WHERE id=?', s[0])!.name, `<t:${Math.floor(s[2] / 1000)}:F>`)
-  return c.json({ ok: true })
-})
-const ownSession = (c: Ctx) => {
-  const s = get('SELECT * FROM sessions WHERE id=? AND wid=?', c.req.param('id')!, c.get('w').id) ?? fail('That session no longer exists.', 404)
-  if (s.host_id === c.get('me').id) { if (!can(c, 'sessions.manage')) need(c, 'sessions.host') } else need(c, 'sessions.manage')
-  return s
-}
-ws.put('/sessions/:id', async (c) => { ownSession(c); const s = await sessionInput(c); run('UPDATE sessions SET type_id=?,title=?,start=?,minutes=?,extra=? WHERE id=?', ...s, c.req.param('id')); return c.json({ ok: true }) })
-ws.delete('/sessions/:id', (c) => { ownSession(c); run('DELETE FROM sessions WHERE id=?', c.req.param('id')); return c.json({ ok: true }) })
-ws.post('/sessions/:id/claim', async (c) => {
-  need(c, 'sessions.claim')
-  const slot = (await c.req.json()).slot as string | null, me = c.get('me').id, id = c.req.param('id')
-  const s = get('SELECT s.start, s.minutes, s.host_id, t.slots FROM sessions s JOIN session_types t ON t.id=s.type_id WHERE s.id=? AND s.wid=?', id, c.get('w').id) ?? fail('That session no longer exists.', 404)
-  if (s.start + s.minutes * 60000 < Date.now()) fail('This session is over.')
-  tx(() => {
-    run('DELETE FROM claims WHERE session_id=? AND user_id=?', id, me)
-    if (slot === null) return
-    const def = (JSON.parse(s.slots) as { name: string; count: number }[]).find((x) => x.name === slot) ?? fail('That spot does not exist.')
-    if (get('SELECT COUNT(*) n FROM claims WHERE session_id=? AND slot=?', id, slot)!.n >= def.count) fail('That spot has just been taken.', 409)
-    run('INSERT INTO claims VALUES(?,?,?)', id, slot, me)
-  })
-  if (slot !== null) tell(c.get('w').id, [s.host_id], 'claim', { who: c.get('me').displayName, slot, at: String(s.start) }, '', me)
-  return c.json({ ok: true })
-})
-ws.put('/session-types', async (c) => {
-  need(c, 'sessions.types')
-  const want = list((await c.req.json()).types, 'Types', 30), wid = c.get('w').id
-  tx(() => {
-    const keep = new Set(want.map((t) => t.id))
-    for (const t of all('SELECT id FROM session_types WHERE wid=?', wid)) if (!keep.has(t.id)) run('DELETE FROM session_types WHERE id=?', t.id)
-    for (const t of want) {
-      const slots = list(t.slots, 'Spots', 12).map((s) => ({ name: str(s.name, 'Spot', 40), count: int(s.count, 'Spots', 1, 200) }))
-      if (new Set(slots.map((s) => s.name)).size !== slots.length) fail('Two spots share the same name.')
-      const vals = [str(t.name, 'Name', 60), color(t.color), JSON.stringify(slots)] as const
-      if (t.id && get('SELECT 1 FROM session_types WHERE id=? AND wid=?', t.id, wid)) run('UPDATE session_types SET name=?,color=?,slots=? WHERE id=?', ...vals, t.id)
-      else run('INSERT INTO session_types(name,color,slots,id,wid) VALUES(?,?,?,?,?)', ...vals, newId(), wid)
-    }
-  })
-  audit(c, 'Edited session types')
-  return c.json({ ok: true })
-})
+sessionRoutes(ws)
+caseRoutes(ws)
 
 // ---------- Staff ----------
 ws.get('/staff', (c) => {

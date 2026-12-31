@@ -76,11 +76,11 @@ export function peopleRoutes(ws: Hono<Env>, tools: {
       const [from, to] = period(w.timezone, 'week', now, i - 11)
       return { from: localDay(w.timezone, from).iso, minutes: Math.floor((get('SELECT SUM(MIN(end,?)-MAX(start,?)) ms FROM activity WHERE wid=? AND user_id=? AND end>? AND start<?', to, from, w.id, p.id, from, to)?.ms ?? 0) / 60000) }
     })
-    const sessions = can(c, 'sessions.view') ? all(`SELECT s.id, s.title, s.start, s.type_id, s.host_id, (SELECT slot FROM claims WHERE session_id=s.id AND user_id=?) slot FROM sessions s
-      WHERE wid=? AND (host_id=? OR EXISTS(SELECT 1 FROM claims WHERE session_id=s.id AND user_id=?)) ORDER BY start DESC LIMIT 15`, p.id, w.id, p.id, p.id) : []
+    const sessions = can(c, 'sessions.view') ? all(`SELECT s.id, s.title, s.start, s.type_id, s.host_id, (SELECT slot FROM claims WHERE session_id=s.id AND user_id=?1) slot, (SELECT state FROM claims WHERE session_id=s.id AND user_id=?1) state FROM sessions s
+      WHERE wid=?2 AND (host_id=?1 OR EXISTS(SELECT 1 FROM claims WHERE session_id=s.id AND user_id=?1)) ORDER BY start DESC LIMIT 15`, p.id, w.id) : []
     return c.json({
       weeks, visits: all('SELECT a.id, a.start, a.end, a.job, a.note, a.extra, g.name game, u.display_name author FROM activity a LEFT JOIN games g ON g.wid=a.wid AND g.place=a.place LEFT JOIN users u ON u.id=a.author_id WHERE a.wid=? AND a.user_id=? ORDER BY a.start DESC LIMIT 40', w.id, p.id).map((r) => ({ ...r, extra: JSON.parse(r.extra) })),
-      sessions: sessions.map((s) => ({ id: s.id, title: s.title, typeId: s.type_id, start: s.start, hosts: s.host_id === p.id, slot: s.slot ?? '' })),
+      sessions: sessions.map((s) => ({ id: s.id, title: s.title, typeId: s.type_id, start: s.start, hosts: s.host_id === p.id, slot: s.slot ?? '', state: s.state ?? '' })),
       quotas: tools.quotas(w, [p], c),
     })
   })

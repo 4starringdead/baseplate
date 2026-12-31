@@ -3,6 +3,9 @@ import { SanctionSettings } from './Discipline.tsx'
 import { PromotionSettings } from './Promotion.tsx'
 import { Automations } from './Automations.tsx'
 import { ReportSettings } from './Report.tsx'
+import { CaseSettings } from './Cases.tsx'
+import type { SessionSetup } from './Sessions.tsx'
+import { DEFAULT_ATTENDANCE } from '../../shared/sessions.ts'
 import { MiniSettings } from './MiniSettings.tsx'
 import { TrackerSettings } from './Tracker.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -11,7 +14,7 @@ import { ArrowUpRight, Download, EyeOff, Lock, Pencil, Plus, Trash2, Upload, Use
 import { DEFAULT_NAV_STYLE, DEFAULT_THEME, PERM_PRESETS, type Block, type Palette, type Collection, type CollectionField, type Perm, type Role, type SessionType, type Theme } from '../../shared/types.ts'
 import { BUILT_IN, isBuiltIn, isFixed, type BuiltIn, type ProfileField } from '../../shared/profile.ts'
 import { CUSTOM_TEMPLATE, TEMPLATES } from '../../shared/templates.ts'
-import { useData, useWs } from './api.ts'
+import { refreshTopic, useData, useWs } from './api.ts'
 import { ago, LANGUAGES, loadLang, number, original, sentences, t } from './i18n.ts'
 import { applyTheme, BASE, fontCss, isDark, onColor } from './theme.ts'
 import { PRESETS as PRESETS_, type Preset } from './presets.ts'
@@ -158,15 +161,18 @@ function WhoEnters() {
 }
 
 function Types() {
-  const { ws, reload, send } = useWs(), d = useDraft<SessionType[]>(ws.sessionTypes)
+  const { ws, reload, send } = useWs(), d = useDraft<SessionType[]>(ws.sessionTypes), setup = useData<SessionSetup>('/session-setup').data, rule = setup?.attendance ?? DEFAULT_ATTENDANCE, [own, setOwn] = useState<typeof rule | null>(null), a = own ?? rule, games = setup?.games ?? []
   const change = (i: number, x: Partial<SessionType>) => d.set(d.v.map((y, j) => (j === i ? { ...y, ...x } : y)))
   return <><p className="muted">{t('Trainings, shifts, flights… Each type has its own color and the spots people can claim.')}</p>
+    <section className="box"><Toggle label={t('Mark by itself who came')} value={a.on} onChange={(on) => setOwn({ ...a, on })} />{a.on && <div className="two"><Text label={t('Late from this many minutes')} type="number" min={1} max={120} value={a.late} onChange={(n) => setOwn({ ...a, late: +n })} /><Text label={t('Has to stay this much of it (%)')} type="number" min={1} max={100} value={a.least} onChange={(n) => setOwn({ ...a, least: +n })} /></div>}
+      <small className="muted">{t('A few minutes after each session, it looks at who was playing. It needs the script in your game: if nothing arrives, nobody is marked. The host can always correct it. Whoever is marked as absent doesn’t count as having attended.')}</small></section>
     {d.v.map((y, i) => <section key={y.id || i} className="box"><div className="row between"><Text label={t('Name')} value={y.name} onChange={(name) => change(i, { name })} /><IconButton label={t('Delete type')} onClick={async () => { if (!y.id || (await ask(t('Its sessions are deleted too when you save.'), t('Delete type')))) d.set(d.v.filter((_, j) => j !== i)) }}><Trash2 size={17} /></IconButton></div>
       <ColorField label={t('Color')} value={y.color} onChange={(color) => change(i, { color })} />
+      {games.length > 0 && <Select label={t('Where it happens')} hint={t('Only what they play there counts to know who came.')} value={y.place ?? ''} onChange={(place) => change(i, { place })} options={[['', t('Any of our games')], ...games.map((g): [string, string] => [g.id, g.name])]} />}
       <fieldset className="field"><legend>{t('Spots')}</legend>{y.slots.map((s, k) => { const up = (z: object) => change(i, { slots: y.slots.map((q, n) => (n === k ? { ...q, ...z } : q)) }); return <div className="row" key={k}><input aria-label={t('Spot name')} value={s.name} onChange={(e) => up({ name: e.target.value })} /><input aria-label={t('How many')} type="number" min={1} max={200} value={s.count} onChange={(e) => up({ count: +e.target.value })} style={{ width: 90 }} /><IconButton label={t('Remove')} onClick={() => change(i, { slots: y.slots.filter((_, n) => n !== k) })}><Trash2 size={16} /></IconButton></div> })}
         <Button small onClick={() => change(i, { slots: [...y.slots, { name: '', count: 1 }] })}><Plus size={16} />{t('Add spot')}</Button></fieldset></section>)}
     <Button onClick={() => d.set([...d.v, { id: '', name: t('New type'), color: '#0D69AC', slots: [{ name: t('Attendee'), count: 10 }] }])}><Plus size={17} />{t('Add type')}</Button>
-    <SaveBar dirty={d.dirty} onReset={d.reset} onSave={async () => { await send('/session-types', 'PUT', { types: d.v }); await reload() }} /></>
+    <SaveBar dirty={d.dirty || (!!own && JSON.stringify(own) !== JSON.stringify(rule))} onReset={() => { d.reset(); setOwn(null) }} onSave={async () => { await send('/session-types', 'PUT', { types: d.v, attendance: a }); refreshTopic('session-setup'); await reload(); setOwn(null) }} /></>
 }
 
 const blank = (): Collection => ({ id: '', name: '', voting: false, viewRoles: [], addRoles: [], manageRoles: [], fields: [{ id: uid(), name: t('Title'), type: 'text', required: true }] })
@@ -252,6 +258,7 @@ function Log() {
 }
 
 const Promotions = () => <PromotionSettings Save={SaveBar} />
+const CaseTypes = () => <CaseSettings Save={SaveBar} />
 const Weekly = () => <ReportSettings Save={SaveBar} />
 const Sanctions = () => <SanctionSettings Save={SaveBar} />
 export function Settings({ tab }: { tab?: string }) {
@@ -259,7 +266,7 @@ export function Settings({ tab }: { tab?: string }) {
   type Tab = [string, string, boolean, (() => React.ReactNode) | string]
   const groups: [string, Tab[]][] = [
     [t('Design'), [['look', t('Look'), can('look'), Look], ['sections', t('Sections'), can('design'), Sections], ['menu', t('Menu'), can('design'), `${base}/menu-editor`], ['words', t('Texts'), can('look'), Words], ['entrance', t('Sign-in page'), ws.me.isOwner, Entrance]]],
-    [t('Team'), [['access', t('Who can enter'), can('permissions'), WhoEnters], ['permissions', t('Permissions'), can('permissions'), Permissions], ['departments', t('Departments'), can('permissions'), Departments], ['promotions', t('Promotions'), can('permissions'), Promotions], ['sanctions', t('Sanctions'), can('permissions'), Sanctions], ['automations', t('Automations'), can('automations'), Automations], ['report', t('Weekly report'), can('permissions'), Weekly], ['types', t('Session types'), can('sessions.types'), Types], ['lists', t('Lists'), can('lists'), Lists], ['profiles', t('Profiles'), can('lists'), Profiles], ['small-forms', t('Small forms'), can('forms.manage'), MiniSettings], ['forms', t('Forms'), can('forms.manage'), `${base}/forms`]]],
+    [t('Team'), [['access', t('Who can enter'), can('permissions'), WhoEnters], ['permissions', t('Permissions'), can('permissions'), Permissions], ['departments', t('Departments'), can('permissions'), Departments], ['promotions', t('Promotions'), can('permissions'), Promotions], ['sanctions', t('Sanctions'), can('permissions'), Sanctions], ['automations', t('Automations'), can('automations'), Automations], ['report', t('Weekly report'), can('permissions'), Weekly], ['cases', t('Cases'), can('permissions'), CaseTypes], ['types', t('Session types'), can('sessions.types'), Types], ['lists', t('Lists'), can('lists'), Lists], ['profiles', t('Profiles'), can('lists'), Profiles], ['small-forms', t('Small forms'), can('forms.manage'), MiniSettings], ['forms', t('Forms'), can('forms.manage'), `${base}/forms`]]],
     [t('Company'), [['general', t('General'), can('company'), General], ['database', t('Database'), ws.me.isOwner && !ws.me.viewing, DatabaseSettings], ['game', t('Your game'), can('integrations'), TrackerSettings], ['integrations', t('Integrations'), can('integrations'), Integrations], ['log', t('Log'), can('audit'), Log]]],
   ]
   const mine = groups.map(([g, l]) => [g, l.filter((x) => x[2])] as const).filter(([, l]) => l.length), pages = mine.flatMap(([, l]) => l).filter((x) => typeof x[3] !== 'string'), now = pages.find((x) => x[0] === tab) ?? pages[0]

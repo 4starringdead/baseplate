@@ -45,6 +45,7 @@ export function ReportPage({ week }: { week?: string }) {
         {r.ranks.length > 0 && <Part title={t('Rank changes')}><Said list={r.ranks} /></Part>}
         {r.courses.length > 0 && <Part title={t('Courses passed')}><Said list={r.courses.map((x) => ({ person: x.person, text: x.name }))} /></Part>}
         {!!r.sanctions?.length && <Part title={t('Sanctions given')}><Said list={r.sanctions.map((x) => ({ person: x.person, text: x.name }))} /></Part>}
+        {r.absent.length > 0 && <Part title={t('Had a spot and did not come')}><Said list={r.absent.map((x) => ({ person: x.person, text: x.n === 1 ? t('1 session') : t('{n} sessions', { n: x.n }) }))} /></Part>}
         {r.joined.length > 0 && <Part title={t('New in the team')}><Faces list={r.joined} /></Part>}
         {r.idle.length > 0 && !r.running && <Part title={t('Did not play this week')} wide><p className="muted">{t('Without counting whoever had time off.')}</p><Faces list={r.idle} /></Part>}</div>}
     </article>}</main></div>

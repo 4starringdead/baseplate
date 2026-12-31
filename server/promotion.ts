@@ -1,5 +1,6 @@
 // Requirements to go up: who meets them, who is close, and since when each person has their rank.
 import type { Hono } from 'hono'
+import { ATTENDED } from './sessions.ts'
 import { type Check, type Next, type Promotion, asksNothing } from '../shared/promotion.ts'
 import type { Quota, Workspace } from '../shared/types.ts'
 import { readRoles } from './access.ts'
@@ -42,7 +43,7 @@ export function nextRanks(w: Workspace, people: Member[], only = ''): Map<number
   const count = (who: string, sql: string, ...more: (string | number)[]) => new Map(all(`${sql}${one ? ` AND ${who}=${one}` : ''} GROUP BY ${who}`, w.id, ...more).map((r) => [r.u as number, r.n as number]))
   const minutes = count('a.user_id', 'SELECT a.user_id u, SUM(a.end-MAX(a.start,s.at)) n FROM activity a JOIN rank_since s ON s.wid=a.wid AND s.user_id=a.user_id WHERE a.wid=? AND a.end>s.at')
   const hosted = count('x.host_id', 'SELECT x.host_id u, COUNT(*) n FROM sessions x JOIN rank_since s ON s.wid=x.wid AND s.user_id=x.host_id WHERE x.wid=? AND x.start>=s.at AND x.start<=?', now)
-  const attended = count('k.user_id', 'SELECT k.user_id u, COUNT(*) n FROM claims k JOIN sessions x ON x.id=k.session_id JOIN rank_since s ON s.wid=x.wid AND s.user_id=k.user_id WHERE x.wid=? AND x.start>=s.at AND x.start<=?', now)
+  const attended = count('k.user_id', `SELECT k.user_id u, COUNT(*) n FROM claims k JOIN sessions x ON x.id=k.session_id JOIN rank_since s ON s.wid=x.wid AND s.user_id=k.user_id WHERE x.wid=? AND x.start>=s.at AND x.start<=? AND ${ATTENDED}`, now)
   const sanctions = count('user_id', 'SELECT user_id u, COUNT(*) n FROM sanctions WHERE wid=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)', now)
   const forms = new Map(all('SELECT id, name FROM forms WHERE wid=?', w.id).map((f) => [f.id as string, f.name as string]))
   const passed = new Set(all("SELECT s.form_id f, s.user_id u FROM submissions s JOIN forms f ON f.id=s.form_id WHERE f.wid=? AND s.status='accepted' AND s.user_id IS NOT NULL", w.id).map((r) => `${r.f}:${r.u}`))

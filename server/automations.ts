@@ -38,6 +38,12 @@ function matches(w: W, trigger: Trigger, roles: string[]): Hit[] {
     case 'form': return all("SELECT s.id, s.user_id u, s.form_id f FROM submissions s JOIN forms f ON f.id=s.form_id WHERE f.wid=? AND s.status='accepted' AND s.user_id IS NOT NULL", w.id).filter((r) => !trigger.id || r.f === trigger.id).flatMap((r) => hit(r.u, r.id))
     case 'rank': return all('SELECT user_id u, role_id r, at FROM rank_since WHERE wid=? AND sure=1', w.id).filter((r) => (!trigger.id || r.r === trigger.id) && by.get(r.u)?.roleId === r.r).flatMap((r) => hit(r.u, `${r.r}:${r.at}`))
     case 'ready': return [...nextRanks(w, team)].flatMap(([id, next]) => next.filter((x) => x.ready && (!trigger.id || x.roleId === trigger.id)).slice(0, 1).flatMap((x) => hit(id, `${x.roleId}:${x.since}`)))
+    case 'absent': {
+      // Counted in the thirty days before each one. With 2, it runs on the second, on the fourth, and so on.
+      const list = all("SELECT s.id, s.start, k.user_id u FROM claims k JOIN sessions s ON s.id=k.session_id WHERE s.wid=? AND k.state='absent' ORDER BY s.start", w.id), turn = new Map<number, number>(), out: Hit[] = []
+      for (const x of list) { const t = (turn.get(x.u) ?? 0) + 1, count = list.filter((y) => y.u === x.u && y.start <= x.start && y.start > x.start - 30 * DAY).length; if (count >= n && t >= n) { out.push(...hit(x.u, x.id, count)); turn.set(x.u, 0) } else turn.set(x.u, t) }
+      return out
+    }
     case 'points': {
       // The sanction that made them get there, with the points they had that day, so one that expires later never makes it run again.
       const list = all('SELECT id, user_id u, points, at, revoked_at r, expires_at e FROM sanctions WHERE wid=? ORDER BY at, rowid', w.id), on = (x: any, at: number) => (!x.r || x.r > at) && (!x.e || x.e > at), sum = (id: number, at: number, to = list.length) => list.slice(0, to).reduce((t, x) => t + (x.u === id && on(x, at) ? x.points : 0), 0), out: Hit[] = []
@@ -140,10 +146,10 @@ export function automationRoutes(ws: Hono<Env>, tools: { progress: Progress; sen
   const person = (id: number): Person | null => { const u = get('SELECT * FROM users WHERE id=?', id); return u ? { id: u.id, username: u.username, displayName: u.display_name, avatar: u.avatar } : null }
   const one = (c: Ctx) => { need(c, 'automations'); const r = get('SELECT * FROM automations WHERE id=? AND wid=?', c.req.param('id') ?? '', c.get('w').id); return r ? read(r) : fail('That automation no longer exists.', 404) }
   const trigger = (c: Ctx, v: any): Trigger => {
-    const kind = oneOf(v?.kind, ['quota', 'inactive', 'points', 'course', 'form', 'ready', 'rank', 'joined'] as const, 'Moment'), id = str(v.id ?? '', 'Option', 40, 0), wid = c.get('w').id
+    const kind = oneOf(v?.kind, ['quota', 'inactive', 'absent', 'points', 'course', 'form', 'ready', 'rank', 'joined'] as const, 'Moment'), id = str(v.id ?? '', 'Option', 40, 0), wid = c.get('w').id
     const table = { quota: 'quotas', course: 'courses', form: 'forms', rank: 'roles', ready: 'roles' }[kind as string]
     if (id && table && !get(`SELECT 1 FROM ${table} WHERE id=? AND wid=?`, id, wid)) fail('What you chose no longer exists. Choose again.', 404)
-    return { kind, id: table ? id : '', n: ({ quota: () => int(v.n, 'Times', 1, 12), inactive: () => int(v.n, 'Days', 1, 365), points: () => int(v.n, 'Points', 1, 1000) } as Record<string, () => number>)[kind]?.() ?? 0 }
+    return { kind, id: table ? id : '', n: ({ quota: () => int(v.n, 'Times', 1, 12), inactive: () => int(v.n, 'Days', 1, 365), points: () => int(v.n, 'Points', 1, 1000), absent: () => int(v.n, 'Times', 1, 30) } as Record<string, () => number>)[kind]?.() ?? 0 }
   }
   const input = (c: Ctx, v: any) => {
     const w = c.get('w'), actions = list(v.actions, 'Actions', 5).map((x: any): Action => {

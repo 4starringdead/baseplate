@@ -1,6 +1,7 @@
 // Small pieces of information for the canvases. Each one asks for the same permission as the full list it comes from.
 import type { Hono } from 'hono'
 import type { Block, Page, Person, Workspace } from '../shared/types.ts'
+import { ATTENDED } from './sessions.ts'
 import { fits } from './access.ts'
 import { all, get, run } from './db.ts'
 import { signatures } from './docs.ts'
@@ -67,7 +68,7 @@ export function widgetRoutes(ws: Hono<Env>, tools: {
     need(c, 'sessions.view')
     const w = c.get('w'), hosted = c.req.query('by') !== 'attended', [from, to] = period(w.timezone, 'month'), now = Date.now(), team = new Map(staff(w.id).map((p) => [p.id, p]))
     const rows = all(hosted ? 'SELECT host_id u, COUNT(*) n FROM sessions WHERE wid=? AND start>=? AND start<? AND start<=? GROUP BY host_id'
-      : 'SELECT k.user_id u, COUNT(*) n FROM claims k JOIN sessions s ON s.id=k.session_id WHERE wid=? AND start>=? AND start<? AND start<=? GROUP BY k.user_id', w.id, from, to, now)
+      : `SELECT k.user_id u, COUNT(*) n FROM claims k JOIN sessions s ON s.id=k.session_id WHERE wid=? AND start>=? AND start<? AND start<=? AND ${ATTENDED} GROUP BY k.user_id`, w.id, from, to, now)
     return c.json(rows.filter((r) => team.has(r.u)).map((r) => ({ person: brief(team.get(r.u)!), n: r.n as number })).sort((a, b) => b.n - a.n).slice(0, 50))
   })
 

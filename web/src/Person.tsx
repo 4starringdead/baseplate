@@ -2,6 +2,8 @@
 import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { Link, Redirect } from 'wouter'
 import { ArrowUpRight, Building2, Cake, CalendarOff, Check, Clock, Crown, Gavel, Moon, Pencil, Plus, Shield, Sun, Trash2, TrendingUp, X } from 'lucide-react'
+import type { Came } from '../../shared/sessions.ts'
+import { CAME_SAYS, CAME_TAG } from './Sessions.tsx'
 import { BUILT_IN, isBuiltIn, type ProfileField } from '../../shared/profile.ts'
 import type { Person } from '../../shared/types.ts'
 import { OnlineCtx, refreshAll, useData, useWs } from './api.ts'
@@ -136,7 +138,7 @@ function ChangeRank({ p, onClose, onPropose }: { p: Full; onClose: () => void; o
 
 // ---------- Activity ----------
 type Visit = { id: string; start: number; end: number; job: string; note: string; game: string | null; author: string | null; extra?: Extra[] }
-type Work = { weeks: { from: string; minutes: number }[]; visits: Visit[]; sessions: { id: string; title: string; typeId: string; start: number; hosts: boolean; slot: string }[]; quotas: { id: string; name: string; metric: string; unit: string; target: number; endsAt: number; people: QuotaPerson[] }[] }
+type Work = { weeks: { from: string; minutes: number }[]; visits: Visit[]; sessions: { id: string; title: string; typeId: string; start: number; hosts: boolean; slot: string; state: Came }[]; quotas: { id: string; name: string; metric: string; unit: string; target: number; endsAt: number; people: QuotaPerson[] }[] }
 function Activity({ p }: { p: Full }) {
   const { ws, can, send } = useWs(), data = useData<Work>(`/staff/${p.id}/activity`), [all, setAll] = useState(false), [add, setAdd] = useState(false)
   return <Load from={data}>{(d) => {
@@ -149,7 +151,7 @@ function Activity({ p }: { p: Full }) {
       </div>
       <div className="person-stack">
         {d.quotas.length > 0 && <Card title={t('Quotas')}><div className="quotas">{d.quotas.map((q) => { const x = q.people[0]; return <section key={q.id}><div className="row between"><h3>{q.name}</h3>{x.value >= q.target && <span className="tag approved"><Check size={13} aria-hidden /> {t('Done')}</span>}</div><span className="meter" role="progressbar" aria-label={q.name} aria-valuenow={x.value} aria-valuemax={q.target}><i style={{ width: `${Math.min(100, (x.value / q.target) * 100)}%` }} /></span>{x.mark !== undefined && <MarkNote x={x} />}{x.canMark && !ws.me.viewing && <MarkControl q={q} x={x} />}<small>{x.away ? t('Away, not counted') : t('{done} of {target}', { done: amount(q.metric, x.value), target: amount(q.metric, q.target) })}</small></section> })}</div></Card>}
-        {can('sessions.view') && <Card title={t('Sessions')}>{d.sessions.length ? <ul className="log">{d.sessions.map((s) => { const y = ws.sessionTypes.find((z) => z.id === s.typeId); return <li key={s.id}><i className="dot big" style={{ background: y?.color }} /><div><b>{s.title || y?.name}</b><small>{shortDate(s.start)}, {clock(s.start)}</small></div><span className="tag">{s.hosts ? t('Host') : s.slot}</span></li> })}</ul> : <p className="muted">{t('No sessions yet.')}</p>}</Card>}
+        {can('sessions.view') && <Card title={t('Sessions')}>{d.sessions.length ? <ul className="log">{d.sessions.map((s) => { const y = ws.sessionTypes.find((z) => z.id === s.typeId); return <li key={s.id}><i className="dot big" style={{ background: y?.color }} /><div><b>{s.title || y?.name}</b><small>{shortDate(s.start)}, {clock(s.start)}</small></div><span className="tag">{s.hosts ? t('Host') : s.slot}</span>{s.state && <span className={`tag ${CAME_TAG[s.state]}`}>{CAME_SAYS()[s.state]}</span>}</li> })}</ul> : <p className="muted">{t('No sessions yet.')}</p>}</Card>}
       </div></div>
   }}</Load>
 }

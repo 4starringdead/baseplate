@@ -43,7 +43,7 @@ after(() => { globalThis.fetch = realFetch })
 
 const { app } = await import('../server/index.ts')
 const { sync } = await import('../server/workspace.ts')
-const { get, run } = await import('../server/db.ts')
+const { all, get, run } = await import('../server/db.ts')
 const { rules } = await import('../server/storage.ts')
 rules.required = false
 
@@ -876,4 +876,78 @@ test('automations: the other moments, and stopping before a mistake', async () =
   await runAutomations(); const big = (await boss.req('GET', w + '/automations')).data.find((a: any) => a.id === slow); assert.deepEqual([big.on, big.paused, big.runs], [false, '12', 0]); assert.ok((await boss.req('GET', w + '/notifications')).data.some((x: any) => x.kind === 'auto-paused'))
   await boss.req('PATCH', `${w}/automations/${slow}`, { on: true }); await runAutomations(); assert.equal((await boss.req('GET', w + '/automations')).data[0].runs, 0, 'what already happened is left behind')
   run("DELETE FROM posts WHERE body='Hello @leo'"); run('DELETE FROM courses'); wipe()
+})
+test('attendance: the game says who came, and whoever missed it does not count', async () => {
+  wipe(); run('DELETE FROM claims'); const { checkAttendance } = await import('../server/sessions.ts'), wid = w.slice(3), now = Date.now(), type = get('SELECT * FROM session_types WHERE wid=?', wid)!, slot = JSON.parse(type.slots)[0].name, start = now - 80 * 60_000
+  const make = (id: string, at = start) => run('INSERT INTO sessions(id,wid,type_id,title,start,minutes,host_id) VALUES(?,?,?,?,?,60,10)', id, wid, type.id, 'S', at), claim = (id: string, u: number) => run('INSERT INTO claims(session_id,slot,user_id) VALUES(?,?,?)', id, slot, u), state = (id: string, u: number) => get('SELECT state FROM claims WHERE session_id=? AND user_id=?', id, u)!.state
+  make('a'); claim('a', 20); claim('a', 30); checkAttendance(now - 10 * 60_000); assert.equal(get("SELECT checked_at FROM sessions WHERE id='a'")!.checked_at, null, 'a while after it ends'); checkAttendance(now)
+  assert.equal(state('a', 20), '', 'without activity nobody is marked'); run('DELETE FROM sessions'); make('a'); claim('a', 20); claim('a', 30)
+  played(20, start - 5 * 60_000, 60); checkAttendance(now); assert.equal(state('a', 20), 'came'); assert.equal(state('a', 30), 'absent'); assert.equal(get("SELECT minutes m FROM claims WHERE user_id=20")!.m, 55)
+  assert.ok((await leo.req('GET', w + '/notifications')).data.some((x: any) => x.kind === 'absent')); assert.equal((await boss.req('GET', w + '/notifications')).data.find((x: any) => x.kind === 'attendance').data.came, '1')
+  run("INSERT INTO quotas(id,wid,name,metric,target,period,roles) VALUES('q',?,'Go','attended',1,'month','[]')", wid); const done = async (u: number) => (await boss.req('GET', w + '/quotas?scope=all')).data[0].people.find((p: any) => p.person.id === u).value
+  // At the very beginning of a month the session may belong to the one before.
+  if (new Date(start).getMonth() === new Date(now).getMonth()) { assert.equal(await done(20), 1); assert.equal(await done(30), 0) }
+  assert.equal((await leo.req('PUT', w + '/sessions/a/attendance', { userId: 30, state: 'came' })).status, 403); assert.equal((await boss.req('PUT', w + '/sessions/a/attendance', { userId: 30, state: 'late' })).status, 200); run("UPDATE sessions SET checked_at=NULL"); checkAttendance(now); assert.equal(state('a', 30), 'late', 'what a person marks stays')
+  // Late, too short, and with time off.
+  run('DELETE FROM sessions'); run('DELETE FROM activity'); make('b'); claim('b', 20); claim('b', 30); played(20, start + 20 * 60_000, 30); played(30, start + 50 * 60_000, 9); checkAttendance(now); assert.deepEqual([state('b', 20), state('b', 30)], ['late', 'absent'])
+  const day = new Intl.DateTimeFormat('sv', { timeZone: 'Europe/Madrid' }).format(start); run("INSERT INTO notices(id,wid,user_id,start,end,reason,status,at) VALUES('n',?,30,?,?,'x','approved',1)", wid, day, day); run('UPDATE sessions SET checked_at=NULL'); checkAttendance(now); assert.equal(state('b', 30), 'excused'); run('DELETE FROM notices')
+  // Someone who came without a spot, and the automation of who misses two.
+  run('DELETE FROM claims'); assert.equal((await boss.req('PUT', w + '/sessions/b/attendance', { userId: 30, state: 'came', slot })).status, 200); assert.equal(state('b', 30), 'came'); make('c', now + 9e6); assert.equal((await boss.req('PUT', w + '/sessions/c/attendance', { userId: 30, state: 'came' })).status, 400)
+  const hits = async () => (await boss.req('POST', w + '/automations/preview', { trigger: { kind: 'absent', n: 2, id: '' }, roles: [] })).data.people.length; run('DELETE FROM sessions')
+  for (const [i, d] of [[1, 40], [2, 5], [3, 3]]) { make('m' + i, now - d * 86400_000); run("INSERT INTO claims(session_id,slot,user_id,state) VALUES(?,?,30,'absent')", 'm' + i, slot); assert.equal(await hits(), i === 3 ? 1 : 0, 'in thirty days') }
+  assert.equal((await boss.req('GET', w + '/report')).status, 200); wipe()
+})
+test('the waiting list: when someone leaves, the next one gets the spot', async () => {
+  wipe(); const type = get('SELECT * FROM session_types WHERE wid=?', w.slice(3))!, old = type.slots; run('UPDATE session_types SET slots=? WHERE id=?', JSON.stringify([{ name: 'Pilot', count: 1 }, { name: 'Crew', count: 2 }]), type.id)
+  const id = (await boss.req('POST', w + '/sessions', { typeId: type.id, title: 'F1', start: Date.now() + 9e6, minutes: 60 })).data.id, at = `${w}/sessions/${id}`, claim = (b: Browser, slot: string | null, wait = false) => b.req('POST', at + '/claim', { slot, wait }), who = async () => { const s = (await boss.req('GET', at)).data; return [s.claims.map((k: any) => k.person.id + k.slot), s.waiting.map((k: any) => k.person.id)] }
+  await claim(mia, 'Pilot'); assert.equal((await claim(leo, 'Pilot')).status, 409); assert.equal((await claim(leo, 'Pilot', true)).data.waiting, true); assert.deepEqual(await who(), [['30Pilot'.replace('30', String(20) === '20' ? String((await mia.req('GET', w)).data.me.id) : '')], [(await leo.req('GET', w)).data.me.id]])
+  await claim(mia, 'Crew'); const mid = (await mia.req('GET', w)).data.me.id, lid = (await leo.req('GET', w)).data.me.id; assert.deepEqual((await who())[1], []); assert.ok((await who())[0].includes(lid + 'Pilot')); assert.ok((await leo.req('GET', w + '/notifications')).data.some((x: any) => x.kind === 'spot'))
+  await claim(mia, 'Pilot', true); assert.deepEqual(await who(), [[lid + 'Pilot'], [mid]]); await claim(mia, null); assert.deepEqual((await who())[1], [])
+  // More room in the type also lets people in, and cancelling tells everyone.
+  await claim(mia, 'Pilot', true); await boss.req('PUT', w + '/session-types', { types: [{ ...type, slots: [{ name: 'Pilot', count: 2 }, { name: 'Crew', count: 2 }] }], attendance: { on: true, late: 5, least: 50 } }); assert.equal((await who())[0].length, 2)
+  assert.equal((await boss.req('GET', w + '/session-setup')).data.attendance.late, 5); assert.equal((await leo.req('GET', w + '/session-setup')).status, 403)
+  await boss.req('DELETE', at); assert.ok((await mia.req('GET', w + '/notifications')).data.some((x: any) => x.kind === 'session-off')); run('UPDATE session_types SET slots=? WHERE id=?', old, type.id); run("UPDATE workspaces SET attendance=''"); wipe()
+})
+test('sessions that repeat keep their hour when clocks change, and can be changed from one on', async () => {
+  wipe(); run('DELETE FROM session_series'); const { makeSessions } = await import('../server/sessions.ts'), { localDay, localTime } = await import('../server/time.ts'), z = 'Europe/Madrid', type = get('SELECT * FROM session_types WHERE wid=?', w.slice(3))!, DAY = 86400_000, hour = (ms: number) => new Intl.DateTimeFormat('en-GB', { timeZone: z, hour: '2-digit', minute: '2-digit' }).format(ms)
+  assert.equal(hour(localTime(z, 2026, 2, 29, 18, 0)), '18:00'); assert.equal(hour(localTime(z, 2026, 9, 25, 18, 0)), '18:00'); assert.equal(new Date(localTime(z, 2026, 6, 1, 18, 0)).toISOString(), '2026-07-01T16:00:00.000Z')
+  const d = localDay(z, Date.now() + DAY), start = localTime(z, d.y, d.m, d.d, 18, 0), wd = (ms: number) => localDay(z, ms).weekday, body = { typeId: type.id, title: 'Training', start, minutes: 60 }, other = (d.weekday + 2) % 7
+  for (const bad of [{ days: [] }, { days: [9] }, { days: [1], every: 9 }, { days: [1], until: '2020-01-01' }]) assert.equal((await boss.req('POST', w + '/sessions', { ...body, repeat: bad })).status, 400, JSON.stringify(bad)); assert.equal(get('SELECT COUNT(*) n FROM sessions')!.n, 0)
+  assert.equal((await boss.req('POST', w + '/sessions', { ...body, repeat: { days: [d.weekday, other], every: 1, until: '' }, template: 'My training' })).status, 200)
+  const rows = () => all('SELECT * FROM sessions ORDER BY start'); let list = rows(); assert.equal(list.length, 8); assert.ok(list.every((s) => hour(s.start) === '18:00' && [d.weekday, other].includes(wd(s.start)))); assert.equal((await boss.req('GET', w + '/session-setup')).data.templates[0].name, 'My training')
+  makeSessions(); assert.equal(rows().length, 8); await boss.req('DELETE', `${w}/sessions/${list[1].id}`); makeSessions(); assert.equal(rows().length, 7, 'a deleted one does not come back'); makeSessions(Date.now() + 7 * DAY); assert.equal(rows().length, 9)
+  // One on its own, then all from the third on: another hour, and only one of the days.
+  list = rows(); await boss.req('PUT', `${w}/sessions/${list[1].id}`, { ...body, title: 'Special', start: list[1].start }); const third = list[2], at = third.start + 90 * 60_000
+  assert.equal((await boss.req('PUT', `${w}/sessions/${third.id}?scope=next`, { ...body, start: third.start + DAY })).status, 400)
+  await leo.req('POST', `${w}/sessions/${third.id}/claim`, { slot: JSON.parse(type.slots)[0].name }); assert.equal((await boss.req('PUT', `${w}/sessions/${third.id}?scope=next`, { ...body, title: 'New', start: at, repeat: { days: [wd(third.start)], every: 1, until: '' } })).status, 200)
+  const after = rows(); assert.equal(after.find((s) => s.id === third.id)!.start, at); assert.equal(get('SELECT COUNT(*) n FROM claims WHERE session_id=?', third.id)!.n, 1, 'spots are kept'); assert.ok(after.filter((s) => s.title === 'New').every((s) => wd(s.start) === wd(third.start) && hour(s.start) === '19:30')); assert.equal(after.filter((s) => s.title === 'Special').length, 1); assert.ok((await leo.req('GET', w + '/notifications')).data.some((x: any) => x.kind === 'session-moved'))
+  // Adding a day fills it in without bringing back the ones deleted by hand.
+  const count = after.length; await boss.req('PUT', `${w}/sessions/${third.id}?scope=next`, { ...body, title: 'New', start: at, repeat: { days: [0, 1, 2, 3, 4, 5, 6], every: 1, until: '' } }); assert.ok(rows().length > count + 10); assert.equal(new Set(rows().map((s) => localDay(z, s.start).iso)).size, rows().length)
+  assert.equal((await leo.req('DELETE', `${w}/sessions/${third.id}?scope=next`)).status, 403); await boss.req('DELETE', `${w}/sessions/${third.id}?scope=next`); assert.equal(rows().length, 2); assert.equal(get('SELECT COUNT(*) n FROM session_series')!.n, 0)
+  // Every other week.
+  run('DELETE FROM sessions'); await boss.req('POST', w + '/sessions', { ...body, repeat: { days: [d.weekday], every: 2, until: '' } }); assert.equal(rows().length, 2); assert.equal(Math.round((rows()[1].start - rows()[0].start) / DAY), 14); run('DELETE FROM session_series'); run('DELETE FROM session_templates'); wipe()
+})
+test('cases: private, and anonymous for real', async () => {
+  wipe(); run('DELETE FROM cases'); const wid = w.slice(3), perms = get("SELECT perms FROM roles WHERE wid=? AND id='3'", wid)!.perms, mid = (await mia.req('GET', w)).data.me.id, lid = (await leo.req('GET', w)).data.me.id
+  run("UPDATE roles SET perms=? WHERE wid=? AND id='3'", JSON.stringify([...JSON.parse(perms), 'cases.manage']), wid); const manager = (await mia.req('GET', w)).data.me.perms.includes('cases.manage') ? mia : leo, plain = manager === mia ? leo : mia, pid = plain === leo ? lid : mid, hid = manager === mia ? mid : lid
+  const send = (b: Browser, x = {}) => b.req('POST', w + '/cases', { kind: 'complaint', title: 'Something', body: 'It happened', ...x }), list = async (b: Browser) => (await b.req('GET', w + '/cases')).data
+  // About a manager: that manager never knows.
+  const a = (await send(plain, { aboutId: hid, anonymous: true })).data.id; assert.ok(a); assert.equal((await list(manager)).length, 0); assert.equal((await manager.req('GET', `${w}/cases/${a}`)).status, 404); assert.equal((await manager.req('POST', `${w}/cases/${a}`, { body: 'x' })).status, 404); assert.ok(!(await manager.req('GET', w + '/notifications')).data.some((x: any) => x.kind === 'case-new'))
+  const seen = (await boss.req('GET', `${w}/cases/${a}`)).data; assert.equal(seen.author, null); assert.equal(seen.mine, false); assert.ok(seen.posts.every((p: any) => p.person === null)); assert.ok(!JSON.stringify(seen).includes(plain === leo ? '"leo"' : '"mia"') || seen.readers.some((p: any) => p.id === pid))
+  const row = { ...get('SELECT * FROM cases WHERE id=?', a)! }; assert.equal(row.user_id, null); assert.ok(!Object.values(row).includes(pid)); assert.equal(get('SELECT user_id u FROM case_posts WHERE case_id=?', a)!.u, null); assert.equal((await list(plain))[0].mine, true)
+  await boss.req('POST', `${w}/cases/${a}`, { body: 'Thanks' }); await boss.req('POST', `${w}/cases/${a}`, { body: 'secret note', inside: true }); const mineNow = (await plain.req('GET', `${w}/cases/${a}`)).data; assert.equal(mineNow.status, 'answered'); assert.deepEqual(mineNow.posts.map((p: any) => p.body), ['It happened', 'Thanks']); assert.equal(mineNow.assignee.id, 10)
+  const told = (await plain.req('GET', w + '/notifications')).data.find((x: any) => x.kind === 'case-anon'); assert.ok(told); assert.ok(!JSON.stringify(told).includes(a))
+  // Whoever writes back does it without a name too.
+  await plain.req('POST', `${w}/cases/${a}`, { body: 'More', inside: true }); const back = (await boss.req('GET', `${w}/cases/${a}`)).data; assert.equal(back.status, 'open'); assert.equal(back.posts.at(-1).person, null); assert.equal(back.posts.at(-1).inside, false)
+  assert.equal((await plain.req('PATCH', `${w}/cases/${a}`, { assigneeId: 10 })).status, 403); assert.equal((await boss.req('PATCH', `${w}/cases/${a}`, { assigneeId: hid })).status, 403)
+  // With a name, the others attend to it. Nobody attends to their own.
+  const q = (await send(plain, { kind: 'question' })).data.id; assert.equal((await list(manager)).find((x: any) => x.id === q).canAttend, true); assert.equal((await manager.req('GET', `${w}/cases/${q}`)).data.author.id, pid); assert.equal((await send(plain, { kind: 'question', anonymous: true })).status, 400); assert.equal((await send(plain, { kind: 'player' })).status, 400); assert.equal((await send(plain, { aboutId: pid })).status, 404)
+  await manager.req('PATCH', `${w}/cases/${q}`, { status: 'closed' }); assert.ok((await plain.req('GET', w + '/notifications')).data.some((x: any) => x.kind === 'case-closed')); await plain.req('POST', `${w}/cases/${q}`, { body: 'One more thing' }); assert.equal((await list(plain)).find((x: any) => x.id === q).status, 'open')
+  assert.equal((await manager.req('DELETE', `${w}/cases/${q}`)).status, 403)
+  // Seeing the dashboard as someone else never shows theirs.
+  const as = { 'x-view-as': 'u:' + pid }; assert.deepEqual((await boss.req('GET', w + '/cases', undefined, as)).data, []); assert.equal((await boss.req('GET', `${w}/cases/${a}`, undefined, as)).status, 403)
+  // Only for one rank, and when nobody could read it, it says so.
+  const kinds = (await boss.req('GET', w + '/cases/kinds')).data; assert.equal((await manager.req('GET', w + '/cases/kinds')).status, 403); await boss.req('PUT', w + '/cases/kinds', { kinds: kinds.map((k: any) => ({ ...k, readers: ['u:10'] })) }); assert.equal((await list(manager)).filter((x: any) => x.canAttend).length, 0)
+  run("UPDATE roles SET perms=? WHERE wid=? AND id='3'", perms, wid); assert.equal((await send(boss)).status, 400, 'nobody else can attend to it'); assert.equal((await send(plain, { aboutId: 10 })).status, 400)
+  assert.equal((await boss.req('DELETE', `${w}/cases/${a}`)).status, 200); assert.equal(get('SELECT COUNT(*) n FROM case_posts WHERE case_id=?', a)!.n, 0); run("UPDATE workspaces SET cases=''"); run('DELETE FROM cases'); wipe()
 })

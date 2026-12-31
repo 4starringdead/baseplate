@@ -69,7 +69,7 @@ Their details, local time, chain of command, activity, history and time off.
 <img src="docs/images/sessions.webp" alt="Sessions">
 
 **Sessions**<br>
-Schedule shifts and trainings, and let people claim a spot.
+Once or every week, with spots and a waiting list. It marks who came by looking at who was playing.
 
 </td>
 <td width="50%" valign="top">
@@ -90,6 +90,7 @@ Courses with lessons, exams that correct themselves and a practical part someone
 | | |
 | --- | --- |
 | **Tasks** | On a list or a board, for people or a whole department, with dates, steps and reminders |
+| **Cases** | Questions, complaints and reports with a private conversation, also without a name |
 | **Quotas** | Minutes, sessions, or marked by hand by each line manager |
 | **Docs and policies** | Folders with banners, links, signatures, print, PDF and a history you can go back to |
 | **Forms** | Applications, exams and appeals, with a public page, automatic grading and team review |

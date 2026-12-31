@@ -1,4 +1,5 @@
 // Small blocks: one number, one list or one drawing each. Their data comes from server/widgets.ts.
+import type { Session } from '../../../shared/sessions.ts'
 import { useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'wouter'
 import { ArrowBigUp, ArrowRight, ArrowUpRight, Cake, Check, Moon, PenLine, Sun } from 'lucide-react'
@@ -106,16 +107,15 @@ export function QuotaDoneBlock({ block }: BlockProps) {
 function FaceLink({ p }: { p: Person }) { const { ws } = useWs(); return <Link href={`/c/${ws.id}/people/${p.id}`} className="face-link" aria-label={p.displayName} title={p.displayName}><Avatar p={p} size={28} /></Link> }
 
 // ---------- Sessions ----------
-type Session = { id: string; typeId: string; title: string; start: number; minutes: number; host: Person; claims: { slot: string; person: Person }[] }
 export function NextSessionBlock({ block }: BlockProps) {
   const { ws, can, send } = useWs(), now = useNow(20_000), mineOnly = block.props.view === 'mine', data = useData<Session[]>(can('sessions.view') ? '/sessions' : null, samples.sessions(ws.sessionTypes[0]?.id ?? ''))
   if (!can('sessions.view')) return <Panel block={block} title={t('Next session')}><Empty>{t("Your rank can't see sessions.")}</Empty></Panel>
   return <Panel block={block} title={mineOnly ? t('My next session') : t('Next session')}><Load from={data}>{(d) => { const s = d.find((x) => x.start + x.minutes * 60_000 > now && (!mineOnly || x.host.id === ws.me.id || x.claims.some((k) => k.person.id === ws.me.id))); if (!s) return <Empty>{mineOnly ? t('You are not in any session yet.') : t('Nothing scheduled.')}</Empty>
-    const y = ws.sessionTypes.find((x) => x.id === s.typeId), mine = s.claims.find((k) => k.person.id === ws.me.id), left = s.start - now, free = y?.slots.filter((x) => s.claims.filter((k) => k.slot === x.name).length < x.count) ?? []
-    const claim = (slot: string | null) => send(`/sessions/${s.id}/claim`, 'POST', { slot }).finally(refreshAll)
+    const y = ws.sessionTypes.find((x) => x.id === s.typeId), mine = s.claims.find((k) => k.person.id === ws.me.id), queued = s.waiting.find((q) => q.person.id === ws.me.id), left = s.start - now, free = y?.slots.filter((x) => s.claims.filter((k) => k.slot === x.name).length < x.count) ?? []
+    const claim = (slot: string | null, wait = false) => send(`/sessions/${s.id}/claim`, 'POST', { slot, wait }).finally(refreshAll)
     return <div className="next-in"><span className="next-when" style={{ '--c': y?.color } as CSSProperties}><b>{left <= 0 ? t('Now') : left < HOUR ? t('In {n} min', { n: Math.ceil(left / 60_000) }) : left < DAY ? t('In {n} h', { n: Math.round(left / HOUR) }) : shortDate(s.start)}</b>{left > 0 && clock(s.start)}</span>
       <div className="next-what"><h3>{s.title || y?.name}</h3><Who p={s.host} size={28} sub={t('Host')} /></div>
-      {can('sessions.claim') && s.host.id !== ws.me.id && (mine ? <div className="row wrap"><span className="tag approved"><Check size={13} aria-hidden /> {mine.slot || t('You are in')}</span><Button small kind="quiet" onClick={() => claim(null)}>{t('Leave')}</Button></div> : <div className="row wrap">{free.length ? free.map((x) => <Button small key={x.name} onClick={() => claim(x.name)}>{t('Claim: {slot}', { slot: x.name })}</Button>) : <span className="muted">{t('Full')}</span>}</div>)}</div> }}</Load></Panel>
+      {can('sessions.claim') && s.host.id !== ws.me.id && (mine ? <div className="row wrap"><span className="tag approved"><Check size={13} aria-hidden /> {mine.slot || t('You are in')}</span><Button small kind="quiet" onClick={() => claim(null)}>{t('Leave')}</Button></div> : <div className="row wrap">{free.length ? free.map((x) => <Button small key={x.name} onClick={() => claim(x.name)}>{t('Claim: {slot}', { slot: x.name })}</Button>) : queued ? <><span className="muted">{t('You are waiting for a spot')}</span><Button small kind="quiet" onClick={() => claim(null)}>{t('Stop waiting')}</Button></> : <Button small onClick={() => claim(y?.slots.at(-1)?.name ?? null, true)}>{t('Join the waiting list')}</Button>}</div>)}</div> }}</Load></Panel>
 }
 export function HostsBlock({ block }: BlockProps) {
   const { can } = useWs(), by = block.props.by === 'attended' ? 'attended' : 'hosted', data = useData<{ person: Person; n: number }[]>(can('sessions.view') ? `/widget/hosts?by=${by}` : null, PEOPLE.map((person, i) => ({ person, n: 9 - i * 2 })))

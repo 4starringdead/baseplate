@@ -26,6 +26,11 @@ function details(w = 'demo') {
   }
 }
 
+/** How the past sessions went: most people came. */
+const went = (w: string, now: number) => all('SELECT s.id, k.user_id u FROM sessions s JOIN claims k ON k.session_id=s.id WHERE s.wid=? AND s.start+s.minutes*60000<?', w, now).forEach((r, i) => {
+  const state = i % 9 === 4 ? 'absent' : i % 7 === 3 ? 'late' : 'came'
+  run('UPDATE claims SET state=?, minutes=? WHERE session_id=? AND user_id=?', state, state === 'absent' ? 0 : state === 'late' ? 38 : 60, r.id, r.u); run('UPDATE sessions SET checked_at=? WHERE id=?', now, r.id)
+})
 const names = ['Marlo', 'Suki', 'Tobias', 'Wren', 'Ines', 'Caspian', 'Odette', 'Rafi', 'Linnea', 'Bram', 'Yuna', 'Mateo', 'Freya', 'Idris', 'Pilar', 'Otis']
 const people = () => names.forEach((n, i) => run('INSERT INTO users(id,username,display_name,instance_owner) VALUES(?,?,?,?)', i + 1, n.toLowerCase() + '_demo', n, +(i === 0)))
 const played = (w: string, now: number) => names.forEach((_, i) => { for (let d = 0; d < 16; d++) if ((i * 7 + d * 5) % 4) { const s = now - d * D - ((i % 5) + 2) * H; run('INSERT INTO activity(id,wid,user_id,start,end,job) VALUES(?,?,?,?,?,?)', newId(), w, i + 1, s, s + (15 + ((i * 13 + d * 29) % 70)) * 60000, 'demo') } })
@@ -42,8 +47,9 @@ export function fill(w: string, roleIds: string[], owner = '') {
   played(w, now); details(w)
   if (type) for (let i = -6; i < 7; i++) {
     const id = newId(); run('INSERT INTO sessions(id,wid,type_id,title,start,minutes,host_id) VALUES(?,?,?,?,?,?,?)', id, w, type.id, '', Math.floor((now + i * 0.9 * D) / H) * H + 3 * H, 60, (Math.abs(i) % 5) + 1)
-    for (let j = 0; j < 4; j++) run('INSERT OR IGNORE INTO claims VALUES(?,?,?)', id, slot, 6 + ((j * 3 + Math.abs(i)) % 10))
+    for (let j = 0; j < 4; j++) run('INSERT OR IGNORE INTO claims(session_id,slot,user_id) VALUES(?,?,?)', id, slot, 6 + ((j * 3 + Math.abs(i)) % 10))
   }
+  went(w, now)
 }
 
 export function seed() {
@@ -84,12 +90,18 @@ export function seed() {
     run('INSERT INTO quotas(id,wid,name,metric,target,period,roles) VALUES(?,?,?,?,?,?,?)', newId(), w, t('Weekly activity'), 'minutes', 150, 'week', '[]')
     run('INSERT INTO quotas(id,wid,name,metric,target,period,roles) VALUES(?,?,?,?,?,?,?)', newId(), w, t('Host a session'), 'hosted', 1, 'week', '["1","2","3"]')
     const types = [[pick('Training', 'Entrenamiento'), '#287F47', [{ name: pick('Trainer', 'Entrenador'), count: 2 }, { name: t('Trainee'), count: 8 }]], [pick('Shift', 'Turno'), '#0D69AC', [{ name: pick('Front desk', 'Recepción'), count: 2 }, { name: pick('Security', 'Seguridad'), count: 3 }]]] as const
-    const tid = types.map(([n, c, s]) => { const id = newId(); run('INSERT INTO session_types VALUES(?,?,?,?,?)', id, w, n, c, JSON.stringify(s)); return id })
+    const tid = types.map(([n, c, s]) => { const id = newId(); run('INSERT INTO session_types(id,wid,name,color,slots) VALUES(?,?,?,?,?)', id, w, n, c, JSON.stringify(s)); return id })
     for (let i = -3; i < 7; i++) {
       const id = newId(), k = Math.abs(i) % 2, start = Math.floor((now + i * 0.8 * D) / H) * H + 3 * H
       run('INSERT INTO sessions(id,wid,type_id,title,start,minutes,host_id) VALUES(?,?,?,?,?,?,?)', id, w, tid[k], '', start, 60, (Math.abs(i) % 5) + 1)
-      types[k][2].forEach((s, a) => { for (let j = 0; j < s.count - 1; j++) run('INSERT OR IGNORE INTO claims VALUES(?,?,?)', id, s.name, 6 + ((a * 5 + j + Math.abs(i)) % 10)) })
+      types[k][2].forEach((s, a) => { for (let j = 0; j < s.count - 1; j++) run('INSERT OR IGNORE INTO claims(session_id,slot,user_id) VALUES(?,?,?)', id, s.name, 6 + ((a * 5 + j + Math.abs(i)) % 10)) })
     }
+    went(w, now)
+    { const today = new Date(now).toISOString().slice(0, 10); run('INSERT INTO session_series(id,wid,type_id,title,minutes,host_id,days,time,since,made) VALUES(?,?,?,?,60,2,?,?,?,?)', 'weekly', w, tid[0], pick('Weekly training', 'Entrenamiento semanal'), '[1,3]', '18:00', today, today) }
+    { const put = (id: string, n: number, kind: string, title: string, by: number, status: string, who: number | null, hours: number, says: [number, string, number?][], player = '') => { run('INSERT INTO cases(id,wid,number,kind,title,user_id,player,assignee_id,status,at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', id, w, n, kind, title, by, player, who, status, now - (hours + 5) * H, now - hours * H); says.forEach(([u, body, inside], i) => run('INSERT INTO case_posts(id,case_id,user_id,body,inside,at) VALUES(?,?,?,?,?,?)', newId(), id, u, body, inside ?? 0, now - (hours + (says.length - 1 - i) * 2) * H)) }
+      put('case1', 1, 'question', pick('Can I change my shift?', '¿Puedo cambiar de turno?'), 9, 'answered', 1, 30, [[9, pick('I have exams on Thursday. Can someone take my spot?', 'Tengo exámenes el jueves. ¿Puede alguien quedarse mi plaza?')], [1, pick('Of course. Leave the spot and whoever is waiting gets it.', 'Claro. Suelta la plaza y se la queda quien esté esperando.')]])
+      put('case2', 2, 'player', pick('Someone keeps blocking the elevator', 'Alguien bloquea el ascensor todo el rato'), 11, 'open', 1, 6, [[11, pick('He was asked to stop three times and went on. It was yesterday around seven.', 'Se le pidió tres veces que parara y siguió. Fue ayer sobre las siete.')], [1, pick('Second time this month.', 'Segunda vez este mes.'), 1]], 'lobby_blocker_demo')
+      put('case3', 3, 'idea', pick('A quiz night in the lobby', 'Una noche de preguntas en el vestíbulo'), 13, 'open', null, 2, [[13, pick('We could do it on the last Friday of each month, with a prize for the winner.', 'Podríamos hacerla el último viernes de cada mes, con un premio para quien gane.')]]) }
     const day = (n: number) => new Date(now + n * D).toISOString().slice(0, 10)
     for (const [u, a, b, r, s] of [[5, -2, 3, 'Family trip', 'approved'], [9, 2, 9, 'Exams', 'pending'], [12, 1, 4, pick('Moving house', 'Mudanza'), 'pending']] as const) run('INSERT INTO notices(id,wid,user_id,start,end,reason,status,at) VALUES(?,?,?,?,?,?,?,?)', newId(), w, u, day(a), day(b), t(r), s, now - H)
     for (const [k, title, b] of [['doc', t('Staff handbook'), pick('# Welcome\n\nYour first week, step by step:\n\n1. Attend a training session\n2. Shadow someone at the front desk\n3. Claim your first shift', '# Te damos la bienvenida\n\nTu primera semana, paso a paso:\n\n1. Asiste a un entrenamiento\n2. Acompaña a alguien en recepción\n3. Reserva tu primer turno')], ['doc', t('How to host a session'), pick('Open the server **10 minutes** early and greet people in the lobby.', 'Abre el servidor **10 minutos** antes y saluda a la gente en el vestíbulo.')], ['policy', t('Code of conduct'), pick('Treat guests and colleagues with respect.\n\n- No spam\n- No arguments in front of guests\n- Tell a supervisor if something goes wrong', 'Trata con respeto a huéspedes y compañeros.\n\n- Nada de spam\n- Nada de discusiones delante de los huéspedes\n- Avisa a un supervisor si algo va mal')]] as const) run('INSERT INTO docs(id,wid,kind,title,body,roles,user_id,at) VALUES(?,?,?,?,?,?,?,?)', newId(), w, k, title, b, '[]', 2, now - 3 * D)
