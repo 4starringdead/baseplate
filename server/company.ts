@@ -25,6 +25,10 @@ demo.post('/save', (c) => {
   const copy = new DatabaseSync(fresh)
   // Everyone will be able to read this file, so nothing private goes in it.
   copy.exec("PRAGMA journal_mode=DELETE; DELETE FROM auth_sessions; DELETE FROM databases; DELETE FROM outbox; DELETE FROM synced; DELETE FROM audit; UPDATE workspaces SET secrets='{}', ingest_hash=NULL; VACUUM")
+  // Nor anyone who was taken out of the company, unless something in it still mentions them.
+  copy.exec('PRAGMA foreign_keys=ON')
+  for (const { id } of copy.prepare('SELECT id FROM users WHERE id NOT IN (SELECT user_id FROM members)').all()) try { copy.prepare('DELETE FROM users WHERE id=?').run(id) } catch { /* They host a session, wrote a post… */ }
+  copy.exec('VACUUM')
   const names = new Set([...JSON.stringify(all('SELECT * FROM workspaces').concat(...['users', 'pages', 'media', 'posts', 'docs', 'doc_versions', 'doc_folders', 'courses', 'forms', 'person_info', 'records', 'sessions'].map((t) => all(`SELECT * FROM ${t}`)))).matchAll(/\/uploads\/([a-f0-9]{24}\.\w{3,5})/g)].map((m) => m[1]))
   copy.close()
   rmSync(pictures, { recursive: true, force: true })

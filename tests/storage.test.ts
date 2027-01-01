@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const DIR = mkdtempSync(join(tmpdir(), 'baseplate-'))
-Object.assign(process.env, { NODE_ENV: 'test', DATA_DIR: DIR, DEMO: '1', PUBLIC_URL: 'http://dash.test', DATABASE_HOSTS: 'any' })
+Object.assign(process.env, { NODE_ENV: 'test', DATA_DIR: DIR, DEMO: '1', DEMO_HOME: join(DIR, 'none'), PUBLIC_URL: 'http://dash.test', DATABASE_HOSTS: 'any' })
 const { app } = await import('../server/index.ts')
 const { all, db, get, run } = await import('../server/db.ts')
 const { flush, LOCAL, NAMES, rules, stopStorage } = await import('../server/storage.ts')
