@@ -1,0 +1,14 @@
+name: Something does not work
+description: Tell us what happened so we can repeat it
+labels: [bug]
+body:
+  - type: textarea
+    attributes: { label: What happened, description: "What you did, what you expected and what you saw. Screenshots help, but hide your keys and your setup code." }
+    validations: { required: true }
+  - type: dropdown
+    attributes: { label: Where, options: [In the demo, On my own server, In the Roblox game script] }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Node or Docker version, placeholder: "node -v" }
+  - type: textarea
+    attributes: { label: What the log says, description: "The last lines of the terminal, or of docker compose logs. Take out anything secret.", render: text }

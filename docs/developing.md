@@ -1,9 +1,10 @@
 # Make it yours
 
 ```bash
-npm run dev         # http://localhost:5173, reloads as you edit
-npm run typecheck && npm test
+npm run dev
 ```
+
+It opens at http://localhost:5173 and reloads as you edit. Before sharing a change, run `npm run typecheck` and `npm test`.
 
 | To add | Edit |
 | --- | --- |

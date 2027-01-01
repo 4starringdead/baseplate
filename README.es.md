@@ -1,22 +1,51 @@
 ![Baseplate, el dashboard de staff que diseña tu grupo](docs/images/banner.webp)
 
 <p align="center">
-  <img src="https://img.shields.io/badge/license-MIT-0D69AC?style=flat-square" alt="MIT license">
-  <img src="https://img.shields.io/badge/Node-22.18%2B-287F47?logo=nodedotjs&logoColor=white&style=flat-square" alt="Node 22.18 or newer">
-  <img src="https://img.shields.io/badge/Docker-ready-0D69AC?logo=docker&logoColor=white&style=flat-square" alt="Docker ready">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0D69AC?style=flat-square" alt="Licencia MIT"></a>
+  <a href="https://github.com/4starringdead/baseplate/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/4starringdead/baseplate/ci.yml?branch=main&label=tests&style=flat-square" alt="Tests"></a>
+  <img src="https://img.shields.io/badge/Node-22.18%2B-287F47?logo=nodedotjs&logoColor=white&style=flat-square" alt="Node 22.18 o posterior">
+  <img src="https://img.shields.io/badge/Docker-ready-0D69AC?logo=docker&logoColor=white&style=flat-square" alt="Listo para Docker">
 </p>
 
 <p align="center">
-  <a href="#pruébalo-en-un-minuto">Pruébalo</a> &nbsp;&nbsp; <a href="#conectar-roblox">Conectar Roblox</a> &nbsp;&nbsp; <a href="#dónde-están-los-datos">Los datos</a> &nbsp;&nbsp; <a href="README.md">English</a>
+  <a href="#pruébalo-en-un-minuto">Pruébalo</a> &nbsp;&nbsp; <a href="#instalarlo-de-verdad">Instalarlo</a> &nbsp;&nbsp; <a href="#conectar-roblox">Conectar Roblox</a> &nbsp;&nbsp; <a href="#dónde-están-los-datos">Los datos</a> &nbsp;&nbsp; <a href="README.md">English</a>
 </p>
 
-Baseplate lleva el día a día del equipo de staff de un grupo de Roblox: actividad, cuotas, sesiones, ausencias, ascensos, formación y documentos. Lo instalas en tu propio servidor, y tú decides cómo es cada página y qué tiene.
+Baseplate lleva el día a día del equipo de staff de un grupo de Roblox: tiempo en el juego, cuotas, sesiones, ausencias, ascensos, formación y documentos. Está en tu propio servidor, es gratis, y tú decides cómo es cada página y qué tiene.
+
+## Pruébalo en un minuto
+
+Necesitas [Node](https://nodejs.org) 22.18 o posterior.
+
+```bash
+git clone https://github.com/4starringdead/baseplate.git
+cd baseplate
+npm install
+npm run demo
+```
+
+Abre la dirección que te muestra, normalmente http://localhost:3000. Entras como propietario de Cozeu, una compañía hecha para probar, así que tócalo todo. Está en inglés; el idioma se cambia en Settings > General.
+
+> [!WARNING]
+> En la demo, quien la abre es el propietario. No la pongas en internet.
+
+<details>
+<summary>No arranca, o quieres empezar de cero</summary>
+<br>
+
+- **La carpeta ya existe.** La descargaste antes. Entra en ella y ejecuta `git pull`, y luego `npm install` y `npm run demo`.
+- **Ves una versión antigua.** Hay otra copia abierta. Cada una tiene su dirección, así que mira la que te muestra este terminal.
+- **Empezar de cero.** Párala y borra la carpeta `data`.
+
+En un Mac también puedes hacer doble clic en `scripts/Open demo.command`.
+
+</details>
 
 ## Cada sección es un lienzo
 
-Arrastra, redimensiona y superpón más de 45 bloques, escribe tus textos y añade imágenes. Hay capas, alineación, una vista aparte para el móvil y versiones anteriores de cada página.
+Arrastra, redimensiona y superpón más de 50 bloques, escribe tus textos y añade imágenes. Hay capas, alineación, una vista aparte para el móvil y versiones anteriores de cada página.
 
-<img src="docs/images/editor.webp" alt="El editor del lienzo">
+<img src="docs/images/editor.webp" alt="El editor del lienzo, con la portada de una compañía abierta">
 
 ## Puede parecerse a tu compañía
 
@@ -30,6 +59,24 @@ Empieza con uno de los ocho aspectos, o cambia cada color, fuente, esquina y men
 <tr>
 <td width="50%" valign="top">
 
+<img src="docs/images/time.webp" alt="Tiempo en el juego">
+
+**Tiempo en el juego**<br>
+Cuándo entró cada persona, cuándo salió y cuánto cuenta para su cuota. El rato sin hacer nada no cuenta.
+
+</td>
+<td width="50%" valign="top">
+
+<img src="docs/images/sessions.webp" alt="Sesiones">
+
+**Sesiones**<br>
+Una vez o cada semana, con plazas y lista de espera. Marca quién vino mirando quién estaba jugando.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
 <img src="docs/images/promotions.webp" alt="Ascensos y sanciones">
 
 **Ascensos y sanciones**<br>
@@ -38,10 +85,10 @@ Lo que pide cada rango, quién está listo, propuestas que aprueba otra persona,
 </td>
 <td width="50%" valign="top">
 
-<img src="docs/images/report.webp" alt="Informe semanal">
+<img src="docs/images/tasks.webp" alt="Tareas">
 
-**Informe semanal**<br>
-Cada lunes: horas, cuotas, sesiones, cambios de rango y quién ha destacado. Imprímelo o guárdalo en PDF.
+**Tareas**<br>
+En un tablero o en una lista, para personas o para un departamento entero, con fechas, pasos y recordatorios.
 
 </td>
 </tr>
@@ -56,22 +103,14 @@ Cada lunes: horas, cuotas, sesiones, cambios de rango y quién ha destacado. Imp
 </td>
 <td width="50%" valign="top">
 
-<img src="docs/images/person.webp" alt="Una página para cada persona">
+<img src="docs/images/report.webp" alt="Informe semanal">
 
-**Una página para cada persona**<br>
-Sus datos, su hora local, su cadena de mando, su actividad, su historial y sus ausencias.
+**Informe semanal**<br>
+Cada lunes: horas, cuotas, sesiones, cambios de rango y quién ha destacado. Imprímelo o guárdalo en PDF.
 
 </td>
 </tr>
 <tr>
-<td width="50%" valign="top">
-
-<img src="docs/images/sessions.webp" alt="Sesiones">
-
-**Sesiones**<br>
-Una vez o cada semana, con plazas y lista de espera. Marca quién vino mirando quién estaba jugando.
-
-</td>
 <td width="50%" valign="top">
 
 <img src="docs/images/training.webp" alt="Formación">
@@ -80,36 +119,43 @@ Una vez o cada semana, con plazas y lista de espera. Marca quién vino mirando q
 Cursos con lecciones, exámenes que se corrigen solos y una parte práctica que alguien aprueba.
 
 </td>
+<td width="50%" valign="top">
+
+<img src="docs/images/person.webp" alt="Una página para cada persona">
+
+**Una página para cada persona**<br>
+Sus datos, su hora local, su cadena de mando, su actividad, su historial y sus ausencias.
+
+</td>
 </tr>
 </table>
 
-También tiene casos privados o anónimos, tareas, documentos con firmas e historial, formularios con página pública, departamentos, permisos por persona, listas propias, buscador y cambios al momento, en español o en inglés.
+También tiene un resumen de lo que tienes pendiente, casos privados o anónimos, documentos con firmas e historial, formularios con página pública, departamentos, permisos por persona, listas propias, buscador y cambios al momento, en español o en inglés.
 
-## Pruébalo en un minuto
+## También en el móvil
 
-Necesitas [Node](https://nodejs.org) 22.18 o posterior.
+Cada página tiene su propia versión para el móvil, y la puedes cambiar.
 
-```bash
-git clone https://github.com/Dan9021/baseplate.git
-cd baseplate
-npm install
-DEMO_LANG=es npm run demo
-```
-
-Abre http://localhost:3000. Trae un equipo inventado, para que puedas tocarlo todo. Borra `data/demo.db` para empezar de cero. En un Mac también puedes hacer doble clic en `scripts/Open demo.command`.
-
-> [!WARNING]
-> En la demo, quien la abre es el propietario. No la pongas en internet.
+<img src="docs/images/phone.webp" alt="La portada, el tiempo en el juego y las tareas en un móvil">
 
 ## Instalarlo de verdad
 
+Necesitas un servidor con [Docker](https://docs.docker.com/get-docker/). Descarga allí el proyecto y crea tu archivo de ajustes:
+
 ```bash
-cp .env.example .env    # pon tu dirección en PUBLIC_URL
-docker compose up -d
-docker compose logs     # muestra tu código de instalación
+git clone https://github.com/4starringdead/baseplate.git
+cd baseplate
+cp .env.example .env
 ```
 
-Abre la dirección, escribe el código de instalación y tu usuario de Roblox, y un asistente hace el resto. Quien entra primero es el propietario. Antes de invitar a nadie, pon delante un proxy con HTTPS y `TRUST_PROXY=1`.
+Abre `.env`, escribe la dirección de tu dashboard en `PUBLIC_URL` y arráncalo:
+
+```bash
+docker compose up -d
+docker compose logs
+```
+
+El último comando muestra tu código de instalación. Abre la dirección, escribe el código y tu usuario de Roblox, y un asistente hace el resto. Quien entra primero es el propietario. Antes de invitar a nadie, pon delante un proxy con HTTPS y `TRUST_PROXY=1`.
 
 ## Conectar Roblox
 
@@ -138,7 +184,11 @@ Cada compañía trae su propia base de datos: **Supabase** o **MongoDB Atlas**, 
 
 La copia local de todo está en la carpeta `data` (el volumen `baseplate` en Docker): la base de datos, `secret.key` y las imágenes. Para la aplicación y copia la carpeta entera.
 
+## Más
+
 Las demás guías están en inglés: [instalación](docs/self-hosting.md), [Roblox](docs/roblox.md), [añadir bloques, secciones e idiomas](docs/developing.md) y [el manual](docs/site/index.html).
+
+Si algo falla o echas algo de menos, [abre una incidencia](https://github.com/4starringdead/baseplate/issues/new/choose). Puedes escribirla en español.
 
 ## Licencia
 

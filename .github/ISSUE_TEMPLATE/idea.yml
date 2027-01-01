@@ -1,0 +1,9 @@
+name: An idea
+description: Something your team would use
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes: { label: What you need, description: "What your team does today without it, and how often." }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: How you imagine it }

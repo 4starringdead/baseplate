@@ -12,8 +12,8 @@
     "dev": "node scripts/dev.mjs",
     "build": "vite build",
     "start": "node --disable-warning=ExperimentalWarning server/index.ts",
-    "demo": "vite build && DEMO=1 node --disable-warning=ExperimentalWarning server/index.ts",
-    "demo:new": "vite build && DEMO=new DATA_DIR=data-new node --disable-warning=ExperimentalWarning server/index.ts",
+    "demo": "vite build && node --disable-warning=ExperimentalWarning scripts/demo.mjs",
+    "demo:new": "vite build && node --disable-warning=ExperimentalWarning scripts/demo.mjs new",
     "typecheck": "tsc --noEmit",
     "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.ts"
   },

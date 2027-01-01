@@ -2,10 +2,17 @@
 
 ## With Docker
 
+Make your settings file, and write the address of your dashboard in `PUBLIC_URL`:
+
 ```bash
-cp .env.example .env    # set PUBLIC_URL to your address
+cp .env.example .env
+```
+
+Then start it. The last command shows your setup code:
+
+```bash
 docker compose up -d
-docker compose logs     # shows your setup code
+docker compose logs
 ```
 
 Open the address and type the setup code and your Roblox username. The first person in becomes the owner.
