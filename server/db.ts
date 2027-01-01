@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** DEMO=1 tries it with a made-up company. DEMO=new is for creating that company: see company.ts. */
@@ -12,10 +12,21 @@ export const DATA_DIR = process.env.DATA_DIR ?? 'data'
 export const UPLOAD_DIR = join(DATA_DIR, 'uploads')
 mkdirSync(UPLOAD_DIR, { recursive: true })
 
-// The first time, the demo starts from the company saved in the project.
-if (DEMO && !NEW_DEMO && !existsSync(join(DATA_DIR, 'demo.db')) && existsSync(join(DEMO_HOME, 'company.db'))) {
-  cpSync(join(DEMO_HOME, 'company.db'), join(DATA_DIR, 'demo.db')); cpSync(join(DEMO_HOME, 'day'), join(DATA_DIR, 'demo-day'))
-  if (existsSync(join(DEMO_HOME, 'uploads'))) cpSync(join(DEMO_HOME, 'uploads'), UPLOAD_DIR, { recursive: true })
+// The demo starts from the company saved in the project, and again each time another one is saved. What was there is set aside, not deleted.
+if (DEMO && !NEW_DEMO && existsSync(join(DEMO_HOME, 'company.db'))) {
+  const saved = createHash('sha256').update(readFileSync(join(DEMO_HOME, 'company.db'))).digest('hex'), stamp = join(DATA_DIR, 'demo-from')
+  if (!existsSync(join(DATA_DIR, 'demo.db')) || !existsSync(stamp) || readFileSync(stamp, 'utf8') !== saved) {
+    if (existsSync(join(DATA_DIR, 'demo.db'))) {
+      const aside = join(DATA_DIR, `before-${new Date().toISOString().slice(0, 19).replaceAll(':', '-')}`)
+      mkdirSync(aside, { recursive: true })
+      for (const f of ['demo.db', 'demo.db-wal', 'demo.db-shm', 'demo-day', 'uploads']) if (existsSync(join(DATA_DIR, f))) renameSync(join(DATA_DIR, f), join(aside, f))
+      if (existsSync(join(DATA_DIR, 'secret.key'))) cpSync(join(DATA_DIR, 'secret.key'), join(aside, 'secret.key'))
+      mkdirSync(UPLOAD_DIR, { recursive: true })
+    }
+    cpSync(join(DEMO_HOME, 'company.db'), join(DATA_DIR, 'demo.db')); cpSync(join(DEMO_HOME, 'day'), join(DATA_DIR, 'demo-day'))
+    if (existsSync(join(DEMO_HOME, 'uploads'))) cpSync(join(DEMO_HOME, 'uploads'), UPLOAD_DIR, { recursive: true })
+    writeFileSync(stamp, saved)
+  }
 }
 
 export const db = new DatabaseSync(join(DATA_DIR, DEMO ? 'demo.db' : 'baseplate.db'))

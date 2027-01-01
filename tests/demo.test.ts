@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,4 +38,15 @@ test('whoever makes the demo creates the company, and whoever downloads it gets 
 test('the made-up company does not get old', () => {
   const D = 86400_000, post = get('SELECT id, at FROM posts LIMIT 1')!; freshen(); assert.equal(freshen(), 0, 'once a day'); writeFileSync(join(DIR, 'demo-day'), String(Math.floor(Date.now() / D) - 3)); assert.equal(freshen(), 3); assert.equal(get('SELECT at FROM posts WHERE id=?', post.id)!.at, post.at + 3 * D)
   assert.equal(get('SELECT COUNT(*) n FROM users')!.n, 17); assert.equal(freshen(), 0)
+})
+
+test('the demo always opens the last company that was saved, and sets aside what was there', () => {
+  const home = mkdtempSync(join(tmpdir(), 'bp-home-')), data = mkdtempSync(join(tmpdir(), 'bp-data-'))
+  const save = (name: string) => { rmSync(join(home, 'company.db'), { force: true }); const d = new DatabaseSync(join(home, 'company.db')); d.exec(`CREATE TABLE saved(name TEXT); INSERT INTO saved VALUES('${name}')`); d.close(); writeFileSync(join(home, 'day'), '20000') }
+  // Only the first lines of db.ts matter here: it stops when it tries to update a database that is not a real one.
+  const open = () => { spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', "import(process.argv[1]).catch(() => {})", new URL('../server/db.ts', import.meta.url).href], { env: { ...process.env, DEMO: '1', DEMO_HOME: home, DATA_DIR: data } }); const d = new DatabaseSync(join(data, 'demo.db')); try { return d.prepare('SELECT name FROM saved').get()?.name } finally { d.close() } }
+  const old = new DatabaseSync(join(data, 'demo.db')); old.exec("CREATE TABLE saved(name TEXT); INSERT INTO saved VALUES('Harbor Hotel')"); old.close()
+  const aside = () => readdirSync(data).filter((x) => x.startsWith('before-'))
+  save('Mine'); assert.equal(open(), 'Mine'); assert.equal(aside().length, 1); const was = new DatabaseSync(join(data, aside()[0], 'demo.db')); assert.equal(was.prepare('SELECT name FROM saved').get()!.name, 'Harbor Hotel'); was.close()
+  assert.equal(open(), 'Mine'); assert.equal(aside().length, 1, 'opening it again keeps what you have done in it')
 })

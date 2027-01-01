@@ -83,7 +83,7 @@ function Company({ wid, boot, reboot }: { wid: string; boot: Boot; reboot: () =>
 
 function DemoBar() {
   const [people, set] = useState(false)
-  const save = async () => { if (!(await ask(t('Save it as the demo? It takes the place of the one that was there.'), t('Save as the demo'), true))) return; try { await call('/demo/save', 'POST'); toast(t('Saved. This is the demo now.')) } catch (e) { toast((e as Error).message, true) } }
+  const save = async () => { if (!(await ask(t('Save it as the demo? It takes the place of the one that was there.'), t('Save as the demo'), true))) return; try { await call('/demo/save', 'POST'); toast(t('Saved. Close the demo if you have it open, and open it again to see this one.')) } catch (e) { toast((e as Error).message, true) } }
   const fill = async () => { try { const { n } = await call<{ n: number }>('/demo/fill', 'POST', { id: location.pathname.split('/')[2] }); toast(n ? t('Done. Everything can be changed or deleted.') : t('Nothing was empty.')); refreshAll() } catch (e) { toast((e as Error).message, true) } }
   return <div className="viewing demo-bar" role="status"><span>{t('You are creating the demo')}</span><button type="button" onClick={() => set(true)}>{t('People')}</button><button type="button" title={t('Adds posts, documents, tasks, courses and more wherever there is nothing yet')} onClick={fill}>{t('Fill with examples')}</button><button type="button" onClick={save}>{t('Save as the demo')}</button>{people && <Suspense><DemoPeople onClose={() => set(false)} /></Suspense>}</div>
 }

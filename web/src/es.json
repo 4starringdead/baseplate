@@ -2082,7 +2082,6 @@
   "You are creating the demo": "Estás creando la demo",
   "Save as the demo": "Guardar como la demo",
   "Save it as the demo? It takes the place of the one that was there.": "¿Guardarla como la demo? Sustituye a la que había.",
-  "Saved. This is the demo now.": "Guardada. Esta es la demo ahora.",
   "Create the company that people will see when they try the demo. It comes with a made-up team, and you design everything else.": "Crea la compañía que verá quien pruebe la demo. Ya trae un equipo inventado, y el resto lo diseñas tú.",
   "Name of the owner": "Nombre de quien la lleva",
   "People who try the demo are this person.": "Quien prueba la demo es esta persona.",
@@ -2297,5 +2296,6 @@
   "It counts from when they come in until they leave.": "Cuenta desde que entra hasta que sale.",
   "Nobody has seen them in the game in this time.": "No ha entrado al juego en este tiempo.",
   "My time in the game": "Mi tiempo en el juego",
-  "Time in the game": "Tiempo en el juego"
+  "Time in the game": "Tiempo en el juego",
+  "Saved. Close the demo if you have it open, and open it again to see this one.": "Guardada. Si tienes la demo abierta, ciérrala y vuelve a abrirla para ver esta."
 }
